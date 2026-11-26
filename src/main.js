@@ -13,9 +13,10 @@ import { makeRobot } from './player/robot.js';
 import { TestRun } from './game/test.js';
 import { Hud } from './ui/hud.js';
 import { Bench } from './debug/bench.js';
-import { exposure } from './stealth/detect.js';
+import { exposure, lightSees, segmentHitsBox } from './stealth/detect.js';
 import { loadSettings, saveSettings, applySettings, loadProgress, saveProgress } from './settings.js';
 import { Menu } from './ui/menu.js';
+import { ConeLines } from './hack/coverage.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -48,6 +49,7 @@ const player = new Player(fpCam, renderer.domElement, () => run.colliders());
 const robot = makeRobot(scene, fpCam, mk);
 run = new TestRun({ room, devices, player, clock, scene, staticMesh, lasers });
 pipe.setHackScene(staticMesh, run.targets());   // 해킹 모드: 레벨 테두리 + 대상 강조
+const coneLines = new ConeLines(); pipe.coneLines = coneLines;   // 해킹 모드: 분석한 장치의 원뿔 윤곽선
 const hud = new Hud();
 let perfOn = false;
 const bench = new Bench();
@@ -116,7 +118,8 @@ menu.open({ paused: false, hasSave: !!loadProgress() });
 run.reset(true);
 // 셰이더 미리 준비: 해킹 모드 패스·합성 분기를 시작 화면에서 한 번 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지)
 pipe.setLights(devices.lights(0));
-pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos });
+coneLines.update(devices.lights(0), [true, true, true], run.colliders());   // 원뿔 윤곽선 셰이더도 미리 컴파일되게
+pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 감시 범위 패스도
 pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60;
@@ -144,7 +147,10 @@ function step(dt) {
   }
   player.lookScale = Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(P.fov) / 2);
   pipe.setLights(lastLights);
-  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
+  // 해킹 모드: 분석한 장치의 감시 범위·원뿔 윤곽선
+  const covMask = run.hackMix > 0 ? run.coverageMask(lastLights) : null;
+  if (covMask) coneLines.update(lastLights, covMask, run.colliders());
+  pipe.render(fpCam, { covMask, cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
     hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null });
 }
 function perfText() {
@@ -163,4 +169,6 @@ window.__sim = {
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },
   lights: () => devices.lights(clock.world),
   expo: (L) => exposure(L, player.pos, run.colliders(), player.sampleHeights()).amount,
+  blocked: (from, x, z) => run.colliders().some(b => segmentHitsBox(from, new THREE.Vector3(x, 0.03, z), b)),
+  sees: (L, x, z) => lightSees(L, new THREE.Vector3(x, 0.03, z), run.colliders()),   // 바닥 점 하나를 빛이 보는가 (감시 범위 표시 ↔ 판정 일치 시험)
 };

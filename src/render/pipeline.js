@@ -10,10 +10,12 @@ import { fsVert } from './shaders/fullscreen.js';
 import { ssaoFrag, blur4Frag } from './shaders/ssao.js';
 import { volumeFrag } from './shaders/volume.js';
 import { compositeFrag } from './shaders/composite.js';
-import { edgeVert, edgeFrag, targetVert, targetFrag } from './shaders/hack.js';
+import { edgeVert, edgeFrag, targetVert, targetFrag, covVert, covFrag, coneLineVert, coneLineFrag } from './shaders/hack.js';
 
 // 레이어: WORLD = 모든 카메라, BODY = 플레이어 몸(감시 카메라 화면·그림자에만), HAND = 1인칭 장치(1인칭 화면에만)
 export const LAYER = { WORLD: 0, BODY: 1, HAND: 2 };
+// 감시 범위 표시: 바닥이 겹쳐 그려져도 밝기가 더해지지 않게 최댓값 혼합
+const MAXB = { blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendEquationAlpha: THREE.MaxEquation, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide };
 const ADD = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
   depthTest: false, depthWrite: false, transparent: true };   // 해킹 모드 패스: 깊이 검사 없이 더하기
 export const MAX_LIGHTS = 3;   // 셰이더 배열 크기(NL)와 같아야 함
@@ -87,7 +89,7 @@ export class Pipeline {
     this.lightU.push(this.volMat.uniforms);
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
       uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure },
-      tHack: { value: null }, uHack: { value: 0 }, uBurst: { value: 0 }, uTime: { value: 0 },
+      tHack: { value: null }, tCov: { value: null }, uHack: { value: 0 }, uBurst: { value: 0 }, uTime: { value: 0 },
       uDRed: { value: 0 }, uDTear: { value: 0 }, uDOff: { value: 0 }, uSafe: { value: 0 } });
     // 합성은 셰이더 두 개: 일반 화면용과 해킹 모드용(#define HACK). 한 셰이더 안 if로 나누면 ANGLE(D3D)이 텍스처 읽기가 든
     // 분기를 펼쳐 양쪽을 모두 실행해서, 일반 화면에서도 합성이 1.3 → 4.3 ms로 늘었음(11/26 실측). 균일 변수는 공유
@@ -97,6 +99,13 @@ export class Pipeline {
     // 해킹 모드: 벽 테두리(X-ray)와 대상 강조
     this.edgeMat = mat(edgeVert, edgeFrag, { ...ADD, uniforms: { tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uWidth: { value: CONFIG.hack.edgeWidth },
       uOrigin: { value: new THREE.Vector3() }, uWave: { value: 0 }, uNearFar: { value: new THREE.Vector2() } } });
+    // 해킹 모드: 분석한 장치의 감시 범위 (바닥 빗금·윤곽, 벽 너머 포함) + 원뿔 윤곽선 → covRT
+    this.covMat = mat(covVert, covFrag, { ...MAXB, uniforms: { ...lightUniforms(), uCovMask: { value: [0, 0, 0] }, uHatch: { value: CONFIG.hack.covHatch },
+      tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uTime: { value: 0 } } });
+    this.lightU.push(this.covMat.uniforms);
+    this.coneMat = mat(coneLineVert, coneLineFrag, { ...MAXB });
+    this.coneLines = null;      // hack/coverage.js의 ConeLines (main.js가 넣어 줌)
+    this.covOn = false;
     this.hackTargets = []; this.staticMesh = null;
     this.screenW = this.screenH = 1;
     this.resize(1, 1);
@@ -109,8 +118,9 @@ export class Pipeline {
     [this.w, this.h] = sz(o.scale);
     [this.hw, this.hh] = sz(o.scale * o.half);
     [this.vw, this.vh] = sz(o.scale * o.volScale);
-    for (const k of ['hdrRT', 'preRT', 'aoRT', 'ao2RT', 'volRT', 'hackRT']) this[k]?.dispose();
+    for (const k of ['hdrRT', 'preRT', 'aoRT', 'ao2RT', 'volRT', 'hackRT', 'covRT']) this[k]?.dispose();
     this.hackRT = new THREE.WebGLRenderTarget(this.w, this.h);
+    this.covRT = new THREE.WebGLRenderTarget(this.w, this.h);
     this.hdrRT = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, samples: o.msaa });
     this.preRT = new THREE.WebGLRenderTarget(this.hw, this.hh);
     this.preRT.depthTexture = new THREE.DepthTexture(this.hw, this.hh, THREE.UnsignedIntType);
@@ -161,6 +171,17 @@ export class Pipeline {
       t.group.traverse(o => { if (o.isMesh && o.visible) { swapped.push([o, o.material]); o.material = t.hackMat; } });
       r.render(t.group, cam);
       for (const [o, m] of swapped) o.material = m;
+    }
+    // 감시 범위: 분석한 장치가 하나라도 있을 때만 (없으면 빈 covRT)
+    r.setRenderTarget(this.covRT); r.clear();
+    const mask = view.covMask || [];
+    this.covOn = mask.some(Boolean);
+    if (this.covOn) {
+      const cu = this.covMat.uniforms;
+      for (let i = 0; i < MAX_LIGHTS; i++) cu.uCovMask.value[i] = mask[i] ? 1 : 0;
+      cu.tDepth.value = this.preRT.depthTexture; cu.uRes.value.set(this.w, this.h); cu.uNearFar.value.set(cam.near, cam.far);
+      sm.material = this.covMat; r.render(sm, cam); sm.material = keep;
+      if (this.coneLines?.count) { this.coneMesh ??= new THREE.LineSegments(this.coneLines.geometry, this.coneMat); this.coneMesh.frustumCulled = false; r.render(this.coneMesh, cam); }
     }
   }
 
@@ -231,7 +252,7 @@ export class Pipeline {
     const cu = this.compMat.uniforms;
     cu.tHDR.value = this.hdrRT.texture; cu.tVol.value = this.volRT.texture; cu.uVolTexel.value.set(1 / this.vw, 1 / this.vh); cu.uRes.value.set(this.w, this.h);
     cu.uCCTV.value = view.cctv ? 1 : 0; cu.uAlarm.value = view.alarm; cu.uNoiseT.value = (performance.now() % 10000) * 0.001; cu.uTimeScale.value = view.timeScale;
-    cu.tHack.value = this.hackRT.texture; cu.uHack.value = hack; cu.uBurst.value = this.safe ? 0 : view.burst || 0; cu.uSafe.value = this.safe ? 1 : 0; cu.uTime.value = tNow;   // 광과민성 보호: 전환 글리치 끔
+    cu.tHack.value = this.hackRT.texture; cu.tCov.value = this.covRT.texture; cu.uHack.value = hack; cu.uBurst.value = this.safe ? 0 : view.burst || 0; cu.uSafe.value = this.safe ? 1 : 0; cu.uTime.value = tNow;   // 광과민성 보호: 전환 글리치 끔
     const dth = view.death;
     if (dth) { cu.uDRed.value = dth.red; cu.uDTear.value = dth.tear; cu.uDOff.value = dth.off; }
     t.begin('합성');

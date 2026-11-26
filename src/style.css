@@ -96,6 +96,7 @@ body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }
 #tinfo em.on { color: #ff6a3d; } #tinfo em.off { color: #9fb7b4; }
 #tinfo .meter { height: 3px; background: rgba(255,255,255,.1); margin: 2px 0 4px; }
 #tinfo .meter i { display: block; height: 100%; background: #9fb7b4; }
+#tinfo .meter.an i { background: #ff6a3d; }
 /* 해킹 창(오른쪽): 왼쪽 가장자리에 굵은 선 = 대상 쪽, 틀에서 오른쪽으로 펼쳐짐. 고른 줄 = 채워진 띠 */
 #thacks { border-left: 2px solid #ff6a3d; }
 #thacks.open { animation: hackIn .3s steps(5, end) .08s both; }

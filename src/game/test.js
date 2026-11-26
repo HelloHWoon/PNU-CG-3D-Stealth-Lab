@@ -8,6 +8,8 @@
 //  · 해킹 모드에서 조준한 대상(감시 카메라·드론)에 [E] → 해킹 '강제 종료'(데이터 구동, hack/defs.js)
 //  · 대상은 벽 너머에서도 보이지만 해킹은 직접 보이고 15 m 안일 때만
 //  · 단말기 [E](1인칭) → 출구 레이저 해제 → 출구 복도로 나가면 통과
+//  · 분석: 해킹 모드에서 대상을 0.5초 계속 조준하면 '분석 완료' → 그 장치의 감시 범위가 해킹 모드에 표시됨(벽 너머 포함, 11/27).
+//    벽 너머 대상도 분석 가능(보는 것은 거리·시야 제한 없음). 발각돼 시험실을 다시 해도 분석한 것은 유지, 새 게임이면 초기화
 //  · 노출 게이지는 감시 장치(CCTV·드론)마다 따로 (11/26 본인 요청): 한 장치의 게이지가 가득 차면 발각
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -39,6 +41,8 @@ export class TestRun {
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
   }
 
+  /** 빛(감시 장치)마다 감시 범위를 표시할지: 분석했고 켜져 있음 (devices.lights() 순서) */
+  coverageMask(lights) { return lights.map(L => !!(L.src.analyzed && L.on)); }
   colliders() { return this.laserOn ? [...this.room.colliders, this.room.laserGate] : this.room.colliders; }
   targets() { return this.devices.targets(); }
 
@@ -53,7 +57,7 @@ export class TestRun {
     this.player.place(s.x, s.z, s.yaw, s.pitch);
     this.mode = 'fp'; this.laserOn = true; this.expo = 0; this.expoBy = []; this.death = null;
     this.clock.reset(); this.devices.reset(); this.hack.reset();
-    if (full) { this.detections = 0; this.clock.real = 0; }
+    if (full) { this.detections = 0; this.clock.real = 0; for (const t of this.targets()) { t.dev.analyzed = false; t.dev.aimT = 0; } }
     this.events.push({ type: 'reset' });
   }
   say(text) { this.events.push({ type: 'msg', text }); }
@@ -161,7 +165,15 @@ export class TestRun {
 
     // 조준: 해킹 모드는 감시 장치, 1인칭은 단말기
     const T = this.targets();
-    if (this.mode === 'hack') this.target = updateTargets(T, fpCam, this.room.colliders, this.target);
+    if (this.mode === 'hack') {
+      this.target = updateTargets(T, fpCam, this.room.colliders, this.target);
+      // 분석: 같은 대상을 analyzeTime(실제 시간) 동안 계속 조준 → 완료. 조준을 떼면 진행이 처음부터
+      for (const t of T) {
+        if (t !== this.target || t.dev.analyzed) { if (t !== this.target) t.dev.aimT = 0; continue; }
+        t.dev.aimT = (t.dev.aimT ?? 0) + dt;
+        if (t.dev.aimT >= CONFIG.hack.analyzeTime) { t.dev.analyzed = true; this.say(`${t.name} 분석 완료 — 해킹 모드에서 감시 범위 표시`); }
+      }
+    }
     else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' ? this.aimTerminal(fpCam) : null; }
     return lights;
   }

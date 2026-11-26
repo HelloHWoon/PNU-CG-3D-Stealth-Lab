@@ -49,3 +49,20 @@ export function exposure(lights, foot, boxes, heights = CONFIG.detect.sampleHeig
   });
   return { amount: best, who };
 }
+
+/** 광선 p + t·d (d 단위 벡터)가 상자들 중 처음 닿는 거리 (없으면 maxT). 원뿔 윤곽선 길이 계산용 (슬랩 방법) */
+export function rayHitDist(p, d, boxes, maxT) {
+  let best = maxT;
+  for (const b of boxes) {
+    let t0 = 0, t1 = best, ok = true;
+    for (const k of ['x', 'y', 'z']) {
+      if (Math.abs(d[k]) < 1e-9) { if (p[k] < b.min[k] || p[k] > b.max[k]) { ok = false; break; } continue; }
+      let ta = (b.min[k] - p[k]) / d[k], tb = (b.max[k] - p[k]) / d[k];
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 > 0.05) best = Math.min(best, t0);
+  }
+  return best;
+}

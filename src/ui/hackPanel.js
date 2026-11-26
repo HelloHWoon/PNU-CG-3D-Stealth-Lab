@@ -7,6 +7,7 @@
 // 해킹 목록은 hack/defs.js의 HACK_ORDER 순서 그대로 — 해킹 종류가 늘면 여기는 고칠 필요 없음.
 import * as THREE from 'three';
 import { HACKS, HACK_ORDER } from '../hack/defs.js';
+import { CONFIG } from '../config.js';
 
 const v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -61,7 +62,10 @@ export class HackPanel {
       + `<div class="kv"><span>상태</span><em class="${off ? 'off' : 'on'}">${off ? `꺼짐 ${remain.toFixed(1)}초` : '감시 중'}</em></div>`
       + (off ? `<div class="meter"><i style="width:${Math.min(100, remain / 6 * 100).toFixed(0)}%"></i></div>` : '')
       + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
-      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? '직접 보임' : esc(t.why)}</em></div>`;
+      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? '직접 보임' : esc(t.why)}</em></div>`
+      // 분석: 0.5초 조준 유지 → 완료되면 해킹 모드에서 이 장치의 감시 범위가 보임
+      + (t.dev.analyzed ? `<div class="kv"><span>분석</span><em class="on">완료 · 감시 범위 표시</em></div>`
+        : `<div class="kv"><span>분석</span><em>분석 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
     if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
 
     // 해킹 창 (오른쪽): 고른 줄은 채워진 띠, 쓸 수 없는 줄은 흐리게 + 이유

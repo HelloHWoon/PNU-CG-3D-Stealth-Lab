@@ -6,6 +6,7 @@
 //   → '경계에서 w 이내인 축이 2개 이상'이면 모서리. w는 fwidth(화면 한 칸이 월드에서 몇 m인가)로 잡아 멀어도 선 굵기가 같다.
 // 깊이 검사 없이 그리고(X-ray), 사전 패스 깊이와 비교해 '앞에 보이는 선'과 '가려진 선'을 나눈다.
 // 수업 연결: W10 깊이 검사·블렌딩, 화면 공간 미분(fwidth), W09 깊이 버퍼.
+import { LIGHTS } from './common.js';
 
 export const edgeVert = /* glsl */`
 in vec3 aBMin;
@@ -55,3 +56,65 @@ out vec4 fragColor;
 uniform float uSel;      // 1 = 지금 고른 대상
 uniform float uAvail;    // 1 = 해킹 가능(시야·거리 안), 0.35 = 보이기만
 void main() { fragColor = vec4(0.0, 0.0, uAvail, uSel); }`;
+
+// ---------------------------------------------------------------------------------------------
+// 감시 범위 표시 (해킹 모드, 분석한 장치만 — 11/27): 결과는 covRT에 R = 보이는 바닥, G = 벽 너머 바닥, B = 원뿔 윤곽선
+//  · 위를 보는 면(바닥·상자 윗면)만, 깊이 검사 없이 그림 → 벽 너머 바닥의 감시 범위도 보임 (테두리 패스와 같은 X-ray)
+//  · 화소마다 발각 판정과 같은 규칙: 원뿔(cos 비교) × 그림자 맵. 그래서 빗금이 끊긴 자리 = 실제 사각지대 ('화면 = 판정')
+//  · 빗금은 월드 좌표 대각선(x + z)으로 → 원근에 맞게 줄어듦. fwidth로 계단 없이
+//  · 바닥 윤곽: 원뿔 경계(cos = 바깥 cos) 근처 띠. 그림자 경계에도 선(그림자 값이 바뀌는 곳)
+// 미분(fwidth)은 분기 밖에서 먼저 계산 (분기 안 미분은 값이 정의되지 않음)
+export const covVert = /* glsl */`
+out vec3 vW;
+out vec3 vN;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+export const covFrag = /* glsl */`
+precision highp float;
+${LIGHTS}
+in vec3 vW;
+in vec3 vN;
+out vec4 fragColor;
+uniform float uCovMask[NL];      // 1 = 분석한 장치(이 빛의 범위를 표시)
+uniform float uHatch;            // 빗금 촘촘함 (1 m당 줄)
+uniform sampler2D tDepth;        // 사전 패스 깊이 (반해상도)
+uniform vec2 uRes;
+uniform vec2 uNearFar;
+float linZ(float d) { float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
+void main() {
+  // 미분이 필요한 값은 먼저 (빛마다 cos, 빗금 좌표)
+  float c[NL]; float fc[NL];
+  for (int i = 0; i < NL; i++) { c[i] = dot(normalize(vW - uLPos[i]), uLDir[i]); fc[i] = fwidth(c[i]); }
+  float q = (vW.x + vW.z) * uHatch, fq = fwidth(q);
+  if (vN.y < 0.7) discard;                                   // 위를 보는 면만
+  float cov = 0.0, edge = 0.0;
+  vec3 p = vW + vec3(0.0, 0.03, 0.0);                        // 바닥에서 살짝 띄워 그림자 여드름 방지
+  for (int i = 0; i < NL; i++) {
+    if (uCovMask[i] < 0.5 || uLInt[i] <= 0.0) continue;
+    if (length(vW - uLPos[i]) > uLRange[i]) continue;
+    float vis = spotShadow(i, p, false);
+    float cone = smoothstep(uLCos[i].y, uLCos[i].x, c[i]);
+    cov = max(cov, cone * vis);
+    edge = max(edge, (1.0 - smoothstep(0.0, fc[i] * 1.6 + 1e-5, abs(c[i] - uLCos[i].y))) * vis);   // 원뿔 가장자리 선
+  }
+  if (cov < 0.02 && edge < 0.02) discard;
+  float d = abs(fract(q) - 0.5);                             // 0(줄 사이) ~ 0.5(줄 위)
+  float hatch = smoothstep(0.36 - fq, 0.36 + fq, d);
+  float v = max(hatch * cov * 0.7, edge);
+  float zf = linZ(gl_FragCoord.z), zs = linZ(texture(tDepth, gl_FragCoord.xy / uRes).r);
+  bool hidden = zf > zs * 1.04 + 0.12;                       // 앞에 다른 표면 → 벽 너머 바닥
+  fragColor = hidden ? vec4(0.0, v, 0.0, 0.0) : vec4(v, 0.0, 0.0, 0.0);
+}`;
+// 원뿔 윤곽선: 꼭짓점(장치)에서 원뿔 바깥 면을 따라 뻗는 선 8개, 처음 닿는 물체까지 (CPU에서 광선–상자로 길이 계산, hack/coverage.js)
+export const coneLineVert = /* glsl */`
+in float aT;                     // 0 = 장치 쪽, 1 = 닿은 쪽
+out float vT;
+void main() { vT = aT; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+export const coneLineFrag = /* glsl */`
+precision highp float;
+in float vT;
+out vec4 fragColor;
+void main() { fragColor = vec4(0.0, 0.0, 0.35 + 0.65 * vT, 0.0); }`;

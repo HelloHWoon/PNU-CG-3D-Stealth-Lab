@@ -11,7 +11,7 @@ export const compositeFrag = /* glsl */`
 precision highp float;
 #define T(s, uv) textureLod(s, uv, 0.0)
 in vec2 vUv; out vec4 fragColor;
-uniform sampler2D tHDR, tVol, tHack;
+uniform sampler2D tHDR, tVol, tHack, tCov;   // tCov = 분석한 장치의 감시 범위 (R 보이는 바닥, G 벽 너머 바닥, B 원뿔 윤곽선)
 uniform vec2 uVolTexel, uRes;
 uniform float uCCTV, uAlarm, uNoiseT, uTimeScale, uExposure;
 uniform float uHack;      // 해킹 모드 정도 0..1
@@ -52,6 +52,9 @@ vec3 hackView(vec2 uv, float streak, vec3 v) {
   col += vec3(1.0, 0.12, 0.06) * h.b * 0.9 * pulse;                          // 해킹 대상
   col += vec3(1.0, 0.85, 0.8) * h.a * 0.35;                                  // 고른 대상은 더 하얗게 빛남
   col += v * uExposure * vec3(1.0, 0.4, 0.25) * 0.55;                  // 감시 빛: 주황빛 번짐
+  // 감시 범위 (분석한 장치만): 테두리보다 어둡게 — 빗금이 끊긴 자리가 사각지대
+  vec3 cv = T(tCov, uv).rgb;
+  col += vec3(1.0, 0.16, 0.07) * cv.r * 0.65 + vec3(0.65, 0.07, 0.04) * cv.g * 0.4 + vec3(1.0, 0.32, 0.16) * cv.b * 0.55;
   return col;
 }
 #endif
