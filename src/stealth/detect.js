@@ -33,7 +33,13 @@ export function lightSees(light, p, boxes) {
   return cone;
 }
 
-/** 플레이어 몸의 표본점(발·가슴·머리)이 몇 % 보이는지와, 가장 많이 본 빛 번호 */
+/** 빛마다: 플레이어 몸의 표본점(발·가슴·머리)이 몇 % 보이는지 (0~1 배열, lights와 같은 순서) */
+export function exposureEach(lights, foot, boxes, heights = CONFIG.detect.sampleHeights) {
+  const p = new THREE.Vector3();
+  return lights.map(L => { let s = 0; for (const h of heights) s += lightSees(L, p.set(foot.x, foot.y + h, foot.z), boxes); return s / heights.length; });
+}
+
+/** 플레이어 몸의 표본점(발·가슴·머리)이 몇 % 보이는지와, 가장 많이 본 빛 번호 (자동 시험용) */
 export function exposure(lights, foot, boxes, heights = CONFIG.detect.sampleHeights) {
   let best = 0, who = -1;
   lights.forEach((L, i) => {

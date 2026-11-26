@@ -6,9 +6,11 @@
 //  · 해킹 모드에서 조준한 대상(감시 카메라·드론)에 [E] → 해킹 '강제 종료'(데이터 구동, hack/defs.js)
 //  · 대상은 벽 너머에서도 보이지만 해킹은 직접 보이고 15 m 안일 때만
 //  · 단말기 [E](1인칭) → 출구 레이저 해제 → 출구 복도로 나가면 통과
+//  · 노출 게이지는 감시 장치(CCTV·드론)마다 따로 (11/26 본인 요청): 한 장치의 게이지가 가득 차면 발각
+//  · 해킹 모드에서는 플레이어의 낙하(중력)도 세상 시간을 따름 — 공중에서 Tab을 누르면 천천히 떨어짐
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { exposure } from '../stealth/detect.js';
+import { exposureEach } from '../stealth/detect.js';
 import { HackSystem } from '../hack/system.js';
 import { HACK_ORDER } from '../hack/defs.js';
 import { updateTargets } from '../hack/targeting.js';
@@ -19,7 +21,8 @@ export class TestRun {
     this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'clear' 통과
     this.started = false;
     this.laserOn = true;
-    this.expo = 0; this.expoAmt = 0; this.expoWho = -1;
+    this.expo = 0; this.expoAmt = 0; this.expoWho = -1;   // expo = 장치 게이지 중 최댓값(자동 시험·요약용)
+    this.expoBy = [];            // 장치(빛)마다 노출 게이지 0~1 — devices.lights()와 같은 순서
     this.alarm = 0;
     this.detections = 0;
     this.clearTime = 0;
@@ -39,7 +42,7 @@ export class TestRun {
   reset(full) {
     const s = this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch);
-    this.mode = 'fp'; this.laserOn = true; this.expo = 0;
+    this.mode = 'fp'; this.laserOn = true; this.expo = 0; this.expoBy = [];
     this.clock.reset(); this.devices.reset(); this.hack.reset();
     if (full) { this.detections = 0; this.clock.real = 0; }
     this.events.push({ type: 'reset' });
@@ -83,7 +86,7 @@ export class TestRun {
     const P = this.player;
     P.canMove = this.mode === 'fp' && this.started;    // 결정 D5: 해킹 모드에서는 이동 불가
     P.canLook = this.mode !== 'clear';                  // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기)
-    P.update(dt);
+    P.update(dt, this.clock.scale);                     // 중력·낙하는 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
 
     // 시간 규칙: 평소 1배, 해킹 모드 0.2배 (멈춰 있어도 세상은 흐름)
     const wdt = this.clock.tick(dt, this.mode === 'hack' ? CONFIG.time.hackScale : 1);
@@ -98,17 +101,25 @@ export class TestRun {
     this.lasers.forEach(l => l.visible = this.laserOn);
     this.scene.updateMatrixWorld();
 
-    // 발각: 화면과 같은 빛 목록으로 몸 표본점 검사 → 노출도 (세상 시간으로 증감)
+    // 발각: 화면과 같은 빛 목록으로 몸 표본점 검사 → 장치마다 노출 게이지 (세상 시간으로 증감)
     const lights = this.devices.lights(this.clock.world);
     if (this.mode !== 'clear' && this.started) {
       const D = CONFIG.detect;
-      const ex = exposure(lights, P.pos, this.colliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
-      this.expoAmt = ex.amount; this.expoWho = ex.who;
-      this.expo = ex.amount > D.minSeen ? Math.min(1, this.expo + wdt * D.rise * (D.riseBase + ex.amount)) : Math.max(0, this.expo - wdt * D.fall);
-      if (this.expo >= 1) {
+      const seen = exposureEach(lights, P.pos, this.colliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
+      let full = -1, top = 0, topAmt = 0, who = -1;
+      lights.forEach((L, i) => {
+        const a = seen[i], e = this.expoBy[i] ?? 0;
+        const n = a > D.minSeen ? Math.min(1, e + wdt * D.rise * (D.riseBase + a)) : Math.max(0, e - wdt * D.fall);
+        this.expoBy[i] = n;
+        if (n >= 1 && full < 0) full = i;
+        if (n > top) top = n;
+        if (a > topAmt) { topAmt = a; who = i; }
+      });
+      this.expo = top; this.expoAmt = topAmt; this.expoWho = who;
+      if (full >= 0) {
         this.detections++; this.alarm = 1;
-        const who = lights[ex.who]?.name ?? '?';
-        this.reset(false); this.say(`발각 (${who}) — 시험실을 처음부터 다시`);
+        const name = lights[full].name;
+        this.reset(false); this.say(`발각 (${name}) — 시험실을 처음부터 다시`);
       }
       if (!this.laserOn && P.pos.z < this.room.exitZ && this.mode === 'fp') { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
     }

@@ -19,7 +19,6 @@ body.cam .fp-only { display: none; } body.cam .cam-only { display: block; }
 #xhair { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
 #prompt { left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 15px; font-weight: 700; letter-spacing: .04em; background: var(--paper); padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
 #prompt b { color: var(--red); }
-#expo { left: 28px; bottom: 26px; width: 240px; }
 .lab { font-size: 12px; font-weight: 700; letter-spacing: .14em; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
 .lab span { color: var(--red); letter-spacing: .04em; }
 .bar { height: 6px; background: rgba(0,0,0,.12); }
@@ -49,7 +48,7 @@ body.hack .bar { background: rgba(255, 255, 255, .14); }
 body.hack #time .fill { background: #ff6a3d; }
 body.hack #xhair { display: none; }
 #hackTag { left: 50%; top: 22px; transform: translateX(-50%); font-family: var(--mono); font-size: 14px; letter-spacing: .3em; color: #ff6a3d; }
-#cap { left: 28px; bottom: 70px; width: 240px; }
+#cap { left: 28px; bottom: 26px; width: 240px; }
 #cap .fill { background: #ff6a3d; }
 #cap .lab span { color: #f3e6e2; }
 #reticle { left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; }
@@ -120,3 +119,16 @@ body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }
 #thacks .hk.no.sel .why, #thacks .hk.no.sel .ds, #thacks .hk.no.sel .cost { color: #e8c8c0; }
 #thacks .tip { margin-top: 7px; color: #8a6a64; font-size: 11.5px; }
 @media (prefers-reduced-motion: reduce) { #tbox.open, #tline.open, #tline2.open, #tinfo.open, #thacks.open, #thacks .hks.in .hk { animation: none; } }
+
+/* 감시 장치마다 노출 게이지 (장치 위 0.5 m에 투영). 흰 공간에서는 검은 틀 + 빨강, 해킹 모드에서는 밝은 틀 + 주황빨강 */
+#gauges { left: 0; top: 0; }
+.gauge { position: absolute; left: 0; top: 0; width: 64px; display: grid; justify-items: center; gap: 2px; will-change: transform; }
+.gauge .nm { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: var(--ink); background: rgba(255,255,255,.75); padding: 0 4px; }
+.gauge .gb { width: 64px; height: 6px; background: rgba(255,255,255,.75); outline: 1px solid rgba(0,0,0,.55); }
+.gauge .gb i { display: block; height: 100%; width: 0; background: var(--red); }
+.gauge.hot .gb i { animation: gHot .25s steps(2, end) infinite; }
+@keyframes gHot { 50% { background: #ff8a80; } }
+body.hack .gauge .nm { color: #f3e6e2; background: rgba(20,4,3,.7); }
+body.hack .gauge .gb { background: rgba(20,4,3,.7); outline-color: rgba(255,106,61,.7); }
+body.hack .gauge .gb i { background: #ff6a3d; }
+@media (prefers-reduced-motion: reduce) { .gauge.hot .gb i { animation: none; } }

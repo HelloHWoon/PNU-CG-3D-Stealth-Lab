@@ -1,6 +1,7 @@
 // [MINE] HUD: 노출도·시간 흐름 막대, 조준 안내, 카메라 화면 글자, 알림, 통과 화면, 성능 표시. HTML 요소는 index.html.
 // 글자·스타일은 바뀔 때만 고친다(매 프레임 DOM을 다시 쓰면 끊김의 원인이 됨 — 이전 저장소 설계 기록 36번).
 import { HackPanel } from './hackPanel.js';
+import { ExpoGauges } from './expoGauges.js';
 const $ = (id) => document.getElementById(id);
 
 function setText(el, s) { if (el._t !== s) { el._t = s; el.textContent = s; } }
@@ -12,7 +13,8 @@ export class Hud {
   constructor() {
     this.flashT = 0;
     this.panel = new HackPanel();
-    this.el = Object.fromEntries(['start', 'clear', 'msg', 'prompt', 'expoFill', 'expoWho', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
+    this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
+    this.el = Object.fromEntries(['start', 'clear', 'msg', 'prompt', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
       .map(k => [k, $(k)]));
   }
   flash(text) { this.el.msg.textContent = text; this.el.msg.style.opacity = 1; this.flashT = 2.2; }
@@ -34,8 +36,6 @@ export class Hud {
     const hack = run.mode === 'hack';
     document.body.classList.toggle('hack', run.hackMix > 0.5);
     setText(e.roomTag, `${run.room.id} / ${run.room.title}`);
-    setWidth(e.expoFill, run.expo);
-    setText(e.expoWho, run.expoAmt > 0.02 ? `감시 중: ${lights[run.expoWho]?.name ?? ''}` : '');
     setWidth(e.timeFill, run.clock.scale);
     setText(e.timeLab, `세상 시간 ×${run.clock.scale.toFixed(2)}`);
     const H = run.hack;
@@ -53,6 +53,7 @@ export class Hud {
     if (html) setHTML(e.prompt, html);
     e.reticle.classList.toggle('on', !!(hack && t));
     this.panel.update(run, cam);   // 해킹 모드: 대상 틀·정보 창
+    this.gauges.update(run, lights, cam);   // 장치별 노출 게이지
     setHidden(e.perf, perfText == null);
     if (perfText != null) setText(e.perf, perfText);
   }
