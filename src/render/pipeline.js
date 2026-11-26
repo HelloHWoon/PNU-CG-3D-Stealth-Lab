@@ -87,10 +87,13 @@ export class Pipeline {
     this.lightU.push(this.volMat.uniforms);
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
       uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure },
-      tHack: { value: null }, uHack: { value: 0 }, uBurst: { value: 0 }, uTime: { value: 0 } });
+      tHack: { value: null }, uHack: { value: 0 }, uBurst: { value: 0 }, uTime: { value: 0 },
+      uDRed: { value: 0 }, uDTear: { value: 0 }, uDOff: { value: 0 } });
     // 합성은 셰이더 두 개: 일반 화면용과 해킹 모드용(#define HACK). 한 셰이더 안 if로 나누면 ANGLE(D3D)이 텍스처 읽기가 든
     // 분기를 펼쳐 양쪽을 모두 실행해서, 일반 화면에서도 합성이 1.3 → 4.3 ms로 늘었음(11/26 실측). 균일 변수는 공유
     this.compHackMat = fs(compositeFrag, this.compMat.uniforms); this.compHackMat.defines = { HACK: 1 };
+    // 발각 연출(신호 손상·전원 차단)도 같은 이유로 세 번째 판(#define DEATH) — 일반 화면은 이 코드 비용을 내지 않음
+    this.compDeathMat = fs(compositeFrag, this.compMat.uniforms); this.compDeathMat.defines = { DEATH: 1 };
     // 해킹 모드: 벽 테두리(X-ray)와 대상 강조
     this.edgeMat = mat(edgeVert, edgeFrag, { ...ADD, uniforms: { tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uWidth: { value: CONFIG.hack.edgeWidth },
       uOrigin: { value: new THREE.Vector3() }, uWave: { value: 0 }, uNearFar: { value: new THREE.Vector2() } } });
@@ -229,8 +232,10 @@ export class Pipeline {
     cu.tHDR.value = this.hdrRT.texture; cu.tVol.value = this.volRT.texture; cu.uVolTexel.value.set(1 / this.vw, 1 / this.vh); cu.uRes.value.set(this.w, this.h);
     cu.uCCTV.value = view.cctv ? 1 : 0; cu.uAlarm.value = view.alarm; cu.uNoiseT.value = (performance.now() % 10000) * 0.001; cu.uTimeScale.value = view.timeScale;
     cu.tHack.value = this.hackRT.texture; cu.uHack.value = hack; cu.uBurst.value = view.burst || 0; cu.uTime.value = tNow;
+    const dth = view.death;
+    if (dth) { cu.uDRed.value = dth.red; cu.uDTear.value = dth.tear; cu.uDOff.value = dth.off; }
     t.begin('합성');
-    this.fs(hack > 0 ? this.compHackMat : this.compMat, null);
+    this.fs(hack > 0 ? this.compHackMat : dth ? this.compDeathMat : this.compMat, null);
     t.end();
   }
 }

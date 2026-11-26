@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { MAT } from '../render/mat.js';
 import { LAYER } from '../render/pipeline.js';
 
+const UPV = new THREE.Vector3(0, 1, 0);
+
 export function makeRobot(scene, fpCam, mk) {
   const body = new THREE.Group();
   const torso = mk(new THREE.CylinderGeometry(0.22, 0.26, 0.8, 20), MAT.WHITE, LAYER.BODY); torso.position.y = 0.55;
@@ -22,9 +24,17 @@ export function makeRobot(scene, fpCam, mk) {
   return {
     body, hand,
     /** 몸을 플레이어 위치·방향에 맞추고, 걸을 때 장치를 살짝 흔든다 */
-    update(player, realTime) {
-      body.position.copy(player.pos); body.rotation.y = player.yaw;
+    update(player, realTime, death = null) {
       body.scale.y = player.height / 1.45;   // 앉으면 몸이 낮아짐 (감시 카메라 화면·그림자)
+      if (death) {
+        // 발각 연출: 몸은 같은 피벗 회전으로 쓰러지고(그림자도 같이), 손의 장치는 아래로 떨어져 화면 밖으로
+        death.bodyPose(body, player.yaw + death.dyaw);
+        const d = death.hand;
+        hand.position.y = -0.21 - 0.55 * d; hand.rotation.x = 0.18 + 1.1 * d; hand.visible = d < 1;
+        return;
+      }
+      body.position.copy(player.pos); body.quaternion.setFromAxisAngle(UPV, player.yaw);
+      hand.visible = true; hand.rotation.x = 0.18;
       hand.position.y = -0.21 + Math.sin(realTime * 9) * 0.006 * Math.min(1, player.moved);
     },
   };

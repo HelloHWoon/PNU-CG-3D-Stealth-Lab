@@ -132,3 +132,7 @@ body.hack .gauge .nm { color: #f3e6e2; background: rgba(20,4,3,.7); }
 body.hack .gauge .gb { background: rgba(20,4,3,.7); outline-color: rgba(255,106,61,.7); }
 body.hack .gauge .gb i { background: #ff6a3d; }
 @media (prefers-reduced-motion: reduce) { .gauge.hot .gb i { animation: none; } }
+
+/* 발각 연출 중: 조준점·해킹 UI 숨김, 쓰러지기 시작하면 HUD 전부 숨김 (알림 글자만) */
+body.dead #xhair, body.dead #prompt, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
+body.dead-late .ov:not(#msg) { display: none !important; }

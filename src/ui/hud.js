@@ -35,6 +35,10 @@ export class Hud {
 
     const hack = run.mode === 'hack';
     document.body.classList.toggle('hack', run.hackMix > 0.5);
+    // 발각 연출: 처음엔 나를 발견한 장치의 게이지만 남기고, 쓰러지기 시작하면 HUD 전부 숨김
+    const dead = run.mode === 'dead';
+    document.body.classList.toggle('dead', dead);
+    document.body.classList.toggle('dead-late', dead && run.death.t > 0.9);
     setText(e.roomTag, `${run.room.id} / ${run.room.title}`);
     setWidth(e.timeFill, run.clock.scale);
     setText(e.timeLab, `세상 시간 ×${run.clock.scale.toFixed(2)}`);

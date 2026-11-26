@@ -58,6 +58,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat || !run.started) return;
+  if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
   if (e.code === 'KeyE') run.interact();
   if (e.code === 'Tab') run.toggleHack();
   if (/^Digit[1-4]$/.test(e.code)) run.applyHackIndex(+e.code.slice(5) - 1);
@@ -90,6 +91,7 @@ run.reset(true);
 // 셰이더 미리 준비: 해킹 모드 패스·합성 분기를 시작 화면에서 한 번 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지)
 pipe.setLights(devices.lights(0));
 pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos });
+pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60;
 function frame(now) {
@@ -103,17 +105,18 @@ function frame(now) {
 let lastLights = [];
 function step(dt) {
   lastLights = run.update(dt, fpCam);
-  robot.update(player, clock.real);
+  robot.update(player, clock.real, run.mode === 'dead' ? run.death : null);
   // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
   const P = CONFIG.player, wantFov = run.mode === 'hack' && run.target ? P.zoomFov : P.fov;
-  if (Math.abs(fpCam.fov - wantFov) > 0.01) {
+  if (run.mode === 'dead') { fpCam.fov = run.death.fov; fpCam.updateProjectionMatrix(); }   // 발각 연출이 시야각도 정함
+  else if (Math.abs(fpCam.fov - wantFov) > 0.01) {
     fpCam.fov += (wantFov - fpCam.fov) * Math.min(1, dt / P.zoomTime * 2.5);
     fpCam.updateProjectionMatrix();
   }
   player.lookScale = Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(P.fov) / 2);
   pipe.setLights(lastLights);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
-    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos });
+    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.mode === 'dead' ? run.death.fx : null });
 }
 function perfText() {
   const o = pipe.opts, now = performance.now();

@@ -15,11 +15,13 @@ import { exposureEach } from '../stealth/detect.js';
 import { HackSystem } from '../hack/system.js';
 import { HACK_ORDER } from '../hack/defs.js';
 import { updateTargets } from '../hack/targeting.js';
+import { DeathSequence } from './death.js';
 
 export class TestRun {
   constructor({ room, devices, player, clock, scene, staticMesh, lasers }) {
     Object.assign(this, { room, devices, player, clock, scene, staticMesh, lasers });
-    this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'clear' 통과
+    this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'dead' 발각 연출 중 | 'clear' 통과
+    this.death = null;           // 발각 연출 (game/death.js)
     this.started = false;
     this.laserOn = true;
     this.expo = 0; this.expoAmt = 0; this.expoWho = -1;   // expo = 장치 게이지 중 최댓값(자동 시험·요약용)
@@ -43,7 +45,7 @@ export class TestRun {
   reset(full) {
     const s = this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch);
-    this.mode = 'fp'; this.laserOn = true; this.expo = 0; this.expoBy = [];
+    this.mode = 'fp'; this.laserOn = true; this.expo = 0; this.expoBy = []; this.death = null;
     this.clock.reset(); this.devices.reset(); this.hack.reset();
     if (full) { this.detections = 0; this.clock.real = 0; }
     this.events.push({ type: 'reset' });
@@ -52,13 +54,14 @@ export class TestRun {
 
   // ---- 입력에서 부르는 동작 ----
   toggleHack() {
-    if (!this.started || this.mode === 'clear') return;
+    if (!this.started || this.mode === 'clear' || this.mode === 'dead') return;
     this.mode = this.mode === 'hack' ? 'fp' : 'hack';
     this.burst = 1;
     if (this.mode === 'hack') this.wave = 0;
   }
   /** E·클릭: 1인칭이면 단말기, 해킹 모드면 고른 대상에 해킹 창에서 고른 해킹 */
   interact() {
+    if (this.mode === 'dead') return;
     if (this.mode === 'hack') { this.applyHack(HACK_ORDER[this.hackSel]); return; }
     if (this.mode === 'fp' && this.target?.type === 'terminal' && this.laserOn) { this.laserOn = false; this.say(`${this.room.terminal.name} — 출구 레이저 해제`); }
   }
@@ -82,9 +85,28 @@ export class TestRun {
     return dir.dot(to.divideScalar(dist)) > Math.cos(THREE.MathUtils.degToRad(14)) ? { type: 'terminal' } : null;
   }
 
+  /** 발각: 장치 i의 게이지가 가득 참 → 연출 시작 (해킹 모드였으면 '신호가 끊기듯' 바로 일반 화면으로) */
+  die(i, lights, fpCam) {
+    this.detections++;
+    this.mode = 'dead'; this.hackMix = 0; this.burst = 0; this.target = null;
+    this.deathWho = lights[i].name;
+    this.death = new DeathSequence(this.player, lights[i].src.g.position, this.colliders(), fpCam.fov);
+  }
+  /** 연출 중 아무 키: 0.5초 뒤부터 건너뛰기 */
+  skipDeath() { this.death?.skip(); }
+
   /** 한 프레임. dt = 실제 시간. 반환: 이번 프레임의 감시 빛 목록(렌더에 그대로 넘김) */
   update(dt, fpCam) {
     const P = this.player;
+    if (this.mode === 'dead') {
+      // 연출 중: 세상은 그대로 흐르고(장치는 계속 움직임), 플레이어는 조작 불가, 카메라는 연출이 놓음
+      const wdt = this.clock.tick(dt, 1);
+      this.hackMix = 0;
+      this.devices.update(this.clock.world, wdt); this.hack.update(wdt);
+      this.scene.updateMatrixWorld();
+      if (this.death.update(dt, fpCam)) { const who = this.deathWho; this.reset(false); this.say(`발각 (${who}) — 시험실을 처음부터 다시`); }
+      return this.devices.lights(this.clock.world);
+    }
     P.canMove = this.mode !== 'clear' && this.started;  // 결정 D5(11/26 변경): 해킹 모드에서도 이동 — 속도는 세상 시간 배율만큼
     P.canLook = this.mode !== 'clear';                  // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기)
     P.update(dt, this.clock.scale);                     // 몸(이동·앉기·중력)은 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
@@ -117,11 +139,7 @@ export class TestRun {
         if (a > topAmt) { topAmt = a; who = i; }
       });
       this.expo = top; this.expoAmt = topAmt; this.expoWho = who;
-      if (full >= 0) {
-        this.detections++; this.alarm = 1;
-        const name = lights[full].name;
-        this.reset(false); this.say(`발각 (${name}) — 시험실을 처음부터 다시`);
-      }
+      if (full >= 0) { this.die(full, lights, fpCam); return lights; }
       if (!this.laserOn && P.pos.z < this.room.exitZ) { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
     }
     this.alarm = Math.max(0, this.alarm - dt * 1.2);

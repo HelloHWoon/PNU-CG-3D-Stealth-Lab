@@ -17,6 +17,7 @@ uniform float uCCTV, uAlarm, uNoiseT, uTimeScale, uExposure;
 uniform float uHack;      // 해킹 모드 정도 0..1
 uniform float uBurst;     // 전환 순간의 강한 글리치 1→0
 uniform float uTime;      // 실제 시간 (글리치 움직임은 세상 시간과 무관하게)
+uniform float uDRed, uDTear, uDOff;   // 발각 연출: 붉게 물듦, 찢김·블록 깨짐, 전원 차단 (0..1)
 // [REF] ACES 근사식: Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve" (2016). 계수 그대로 사용
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -54,12 +55,47 @@ vec3 hackView(vec2 uv, float streak, vec3 v) {
 }
 #endif
 
+#ifdef DEATH
+// 발각 연출: '내가 해킹당함' — 해킹 모드(어두운 바탕 + 가로 띠 글리치)와 겹치지 않게
+//  · 세로 찢김: 폭이 제각각인 세로 띠 일부를 위아래로 밀기 (해킹 모드는 가로)
+//  · 블록 깨짐: 손상된 영상처럼 일부 칸을 큰 블록으로 뭉개고 색 채널을 돌림
+//  · 붉게 물듦: 밝기만 남기고 빨강으로 (흰 공간이 경고색으로)
+//  · 전원 차단: 화면이 가운데 가로선으로 오므라들며 꺼짐(옛 브라운관). 화면 전체가 번쩍이는 효과는 쓰지 않음
+vec3 deathView(vec2 uv, vec2 fc) {
+  float tq = floor(uTime * 12.0);
+  float colW = mix(0.012, 0.07, hash(vec2(tq, 9.7)));
+  float cb = floor(uv.x / colW);
+  float sel = step(1.0 - 0.45 * uDTear, hash(vec2(cb, tq)));
+  vec2 u = uv + vec2(0.0, (hash(vec2(cb, tq + 3.0)) - 0.5) * 0.12 * sel * uDTear);
+  vec2 grid = vec2(48.0, 27.0), blk = floor(uv * grid);
+  float bh = hash(blk + vec2(tq * 1.7, tq * 0.3)), bsel = step(1.0 - 0.07 * uDTear, bh);
+  u = mix(u, (floor(u * grid * 0.5) + 0.5) / (grid * 0.5), bsel);
+  // 전원 차단: 화면을 세로로 눌러 가운데 띠에 담음
+  float sq = clamp(uDOff / 0.7, 0.0, 1.0), hh = mix(1.0, 0.004, sq * sq);
+  u.y = 0.5 + (u.y - 0.5) / hh;
+  vec3 c = normalView(clamp(u, 0.0, 1.0));
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  // 초록·파랑을 거의 다 빼야 감마 뒤에도 분홍이 아니라 진한 빨강 (world.js의 감시 범위 빨강과 같은 이유)
+  c = mix(c, vec3(l * 0.92, l * 0.015, l * 0.012), min(1.0, uDRed * 1.12));   // 남은 흰빛 10 %만 있어도 감마 뒤 분홍이 됨 → 끝에는 완전히
+  // 깨진 블록: 절반은 어둡게, 절반은 밝게 튐 (같은 빨강 계열 — 다른 색이 끼면 해킹 모드와 헷갈리고 산만함)
+  c = mix(c, bh > 1.0 - 0.05 * uDTear ? c * 0.25 : min(c * 1.6 + vec3(0.15, 0.02, 0.02), 1.0), bsel);
+  c += (hash(fc + fract(uTime) * 57.0) - 0.5) * 0.12 * uDTear;
+  float band = abs(uv.y - 0.5) * 2.0;
+  c *= step(band, hh);
+  c += vec3(0.9, 0.04, 0.03) * step(band, hh) * sq * 0.6;             // 오므라든 띠는 밝은 빨강으로
+  c *= 1.0 - smoothstep(0.7, 1.0, uDOff);
+  return c;
+}
+#endif
+
 void main() {
   vec2 uv = vUv, fc = gl_FragCoord.xy, q = vUv;
   if (uCCTV > 0.5) { vec2 c = uv * 2.0 - 1.0; c *= (1.0 + 0.07 * dot(c, c)) / 1.14; uv = c * 0.5 + 0.5; }
 
   vec3 col;
-#ifndef HACK
+#if defined(DEATH)
+  col = deathView(uv, fc);
+#elif !defined(HACK)
   col = normalView(uv);
 #else
   {

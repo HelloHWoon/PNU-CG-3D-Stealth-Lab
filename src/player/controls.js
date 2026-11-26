@@ -1,6 +1,7 @@
 // [MINE] 1인칭 시점·이동·앉기·점프·충돌. 미용실 저장소 src/player/controls.js(같은 충돌 방식)에서 가져와 고침:
 //  · 시점 회전을 PointerLockControls 대신 직접 처리(yaw·pitch, 'YXZ' 오일러) — 해킹 모드에서 이동만 막기 위해
 //  · 앉기(C, 켜고 끄기)·점프(Space)·중력·상자 위에 올라서기 추가 (11/26 본인 요청: 사물 뒤에 숨기, 나중에 점프 스테이지)
+//  · 앉기 C는 땅에서만, 점프 Space는 서 있을 때만 (11/26 본인 요청)
 //  · 몸의 움직임(걷기·앉기·점프·낙하)은 세상 시간 배율을 따름 (11/26 본인 요청: 해킹 모드에서는 모두 느리게). 시점 회전만 실제 시간
 //
 // 충돌(가로): 플레이어를 XZ 평면의 원(반지름 r)으로 보고, 각 AABB를 r만큼 부풀린 사각형과 x축 이동·z축 이동을 따로 검사
@@ -28,7 +29,7 @@ export class Player {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space') this.jumpQueued = true;
-      if (e.code === 'KeyC') this.crouch = !this.crouch;
+      if (e.code === 'KeyC' && this.onGround && this.canMove) this.crouch = !this.crouch;   // 공중에서는 앉기·일어서기 안 됨
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -98,7 +99,7 @@ export class Player {
         if (!this.blocked(this.pos.x, this.pos.z + m.z)) this.pos.z += m.z;
         this.moved = Math.hypot(this.pos.x - x0, this.pos.z - z0) / Math.max(dt, 1e-4) / P.walk;
       }
-      if (this.jumpQueued && this.onGround) { this.vy = P.jump; this.onGround = false; }
+      if (this.jumpQueued && this.onGround && !this.crouch) { this.vy = P.jump; this.onGround = false; }   // 앉은 상태에서는 점프 안 됨
     }
     this.jumpQueued = false;
 
