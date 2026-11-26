@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>잠입 로봇 시험장</title>
+<style>
+  /* 화면 전체가 3D. 1인칭 HUD는 흰 공간 위의 검정 글자, 카메라(해킹) 화면에서는 흰 글자 + 그림자 */
+  :root {
+    --ink: #151515;
+    --ink-dim: #555;
+    --red: #d3121b;
+    --paper: rgba(255, 255, 255, 0.86);
+    --font: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color-scheme: light;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dcdcdc; font-family: var(--font); color: var(--ink); }
+  canvas { display: block; }
+  .ov { position: fixed; pointer-events: none; }
+  .fp-only { } .cam-only { display: none; }
+  body.cam .fp-only { display: none; } body.cam .cam-only { display: block; }
+  #tag { left: 28px; top: 24px; font-size: 13px; font-weight: 700; letter-spacing: .18em; }
+  #xhair { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
+  #prompt { left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 15px; font-weight: 700; letter-spacing: .04em; background: var(--paper); padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
+  #prompt b { color: var(--red); }
+  #expo { left: 28px; bottom: 26px; width: 240px; }
+  .lab { font-size: 12px; font-weight: 700; letter-spacing: .14em; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .lab span { color: var(--red); letter-spacing: .04em; }
+  .bar { height: 6px; background: rgba(0,0,0,.12); }
+  .fill { height: 100%; width: 0; background: var(--red); }
+  #time { right: 28px; bottom: 26px; width: 180px; text-align: right; }
+  #time .fill { background: var(--ink); margin-left: auto; }
+  #msg { left: 50%; top: 16%; transform: translateX(-50%); font-size: 16px; font-weight: 700; background: var(--paper); padding: 6px 14px; border-radius: 3px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #rec { left: 28px; top: 22px; font-family: var(--mono); font-size: 18px; letter-spacing: .08em; color: #fff; text-shadow: 0 0 4px #000; }
+  #rec i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #ff2a2a; margin-right: 8px; }
+  #ts { right: 28px; top: 22px; font-family: var(--mono); font-size: 16px; color: #fff; text-shadow: 0 0 4px #000; white-space: pre; }
+  #camHint { left: 28px; bottom: 24px; font-family: var(--mono); font-size: 14px; color: #fff; text-shadow: 0 0 4px #000; line-height: 1.6; }
+  #perf { right: 12px; top: 12px; font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.72); color: #eee; padding: 6px 9px; white-space: pre; border-radius: 3px; }
+  body.cam #perf { top: 52px; }
+  .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--paper); padding: 22px 28px; border-radius: 4px; text-align: center; line-height: 1.8; font-size: 14px; max-width: min(520px, calc(100vw - 32px)); box-sizing: border-box; }
+  .panel b { font-size: 20px; letter-spacing: .06em; }
+  .panel kbd { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.08); padding: 0 5px; border-radius: 3px; }
+  .panel .dim { color: var(--ink-dim); font-size: 12.5px; }
+  #start { cursor: pointer; pointer-events: auto; }
+  #clear span { color: var(--ink-dim); font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { #msg { transition: none; } }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="ov fp-only" id="tag">TEST 01 / 감시 회피</div>
+<div class="ov fp-only" id="xhair"></div>
+<div class="ov fp-only" id="prompt" hidden></div>
+<div class="ov fp-only" id="expo"><div class="lab">노출 <span id="expoWho"></span></div><div class="bar"><div class="fill" id="expoFill"></div></div></div>
+<div class="ov fp-only" id="time"><div class="lab" style="justify-content:flex-end" id="timeLab">시간 흐름</div><div class="bar"><div class="fill" id="timeFill"></div></div></div>
+<div class="ov cam-only" id="rec"></div>
+<div class="ov cam-only" id="ts"></div>
+<div class="ov cam-only" id="camHint"></div>
+<div class="ov" id="msg"></div>
+<div class="ov" id="perf" hidden></div>
+<div class="panel" id="start">
+  <b>AI 잠입 로봇 시험장 · TEST 01</b><br>
+  빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳. 그림자는 사각지대입니다.<br>
+  <b style="font-size:14px">움직일 때만 시간이 흐릅니다.</b><br>
+  <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · 마우스 시점<br>
+  카메라·단말기 조준 후 <kbd>E</kbd> 해킹 · 카메라 화면에서 <kbd>Q</kbd> 끄기 · <kbd>Tab</kbd> 다음<br>
+  <kbd>R</kbd> 처음부터 · <kbd>F3</kbd> 성능 · <kbd>O</kbd> AO · <kbd>V</kbd> 부피광<br>
+  <span class="dim">목표: 단말기 T-1을 해킹해 출구 레이저를 끄고 뒷벽 출구로 나가기</span><br>
+  <span class="dim">클릭해서 시작 (키보드·마우스가 있는 PC 브라우저)</span>
+</div>
+<div class="panel" id="clear" hidden></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

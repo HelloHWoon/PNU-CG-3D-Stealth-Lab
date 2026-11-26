@@ -1,0 +1,13 @@
+# 외부 코드·라이브러리·공식·에셋 출처
+
+## 라이브러리
+- three.js 0.187.0 — MIT — https://threejs.org — npm, 수정하지 않음
+  - addons: RoundedBoxGeometry, BufferGeometryUtils.mergeGeometries (모양·지오메트리 합치기에만 사용)
+- Vite — MIT — https://vite.dev — 개발 서버·빌드
+
+## 참고한 공식 (코드에 [REF] 표시)
+- ACES 톤 매핑 근사: Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve" (2016) — src/render/shaders/composite.js
+- 인터리브드 그래디언트 노이즈: Jorge Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014) — src/render/shaders/volume.js
+
+## 에셋
+- 없음 (모든 형태는 코드로 생성)

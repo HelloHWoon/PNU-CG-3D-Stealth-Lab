@@ -1,13 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3d-stealth-lab</title>
+    <title>잠입 로봇 시험장</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div class="ov fp-only" id="roomTag"></div>
+    <div class="ov fp-only" id="xhair"></div>
+    <div class="ov fp-only" id="prompt" hidden></div>
+    <div class="ov fp-only" id="expo"><div class="lab">노출 <span id="expoWho"></span></div><div class="bar"><div class="fill" id="expoFill"></div></div></div>
+    <div class="ov fp-only" id="time"><div class="lab" style="justify-content:flex-end" id="timeLab">시간 흐름</div><div class="bar"><div class="fill" id="timeFill"></div></div></div>
+    <div class="ov cam-only" id="rec"></div>
+    <div class="ov cam-only" id="ts"></div>
+    <div class="ov cam-only" id="camHint"></div>
+    <div class="ov" id="msg"></div>
+    <div class="ov" id="perf" hidden></div>
+    <div class="panel" id="start">
+      <b>AI 잠입 로봇 시험장 · TEST 01</b><br>
+      빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳. 그림자는 사각지대입니다.<br>
+      <b style="font-size:14px">움직일 때만 시간이 흐릅니다.</b><br>
+      <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · 마우스 시점<br>
+      카메라·단말기 조준 후 <kbd>E</kbd> 해킹 · 카메라 화면에서 <kbd>Q</kbd> 끄기 · <kbd>Tab</kbd> 다음<br>
+      <kbd>R</kbd> 처음부터 · <kbd>F3</kbd> 성능 · <kbd>O</kbd> AO · <kbd>V</kbd> 부피광<br>
+      <span class="dim">목표: 단말기 T-1을 해킹해 출구 레이저를 끄고 뒷벽 출구로 나가기</span><br>
+      <span class="dim">클릭해서 시작 (키보드·마우스가 있는 PC 브라우저)</span>
+    </div>
+    <div class="panel" id="clear" hidden></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

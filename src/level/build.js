@@ -1,0 +1,41 @@
+// [MINE] 시험실 데이터(rooms.js) → 실행용 구조.
+// 같은 상자 목록 하나를 ① 화면 메시 ② 플레이어 충돌 ③ 발각 판정(광선–상자 교차)에 함께 쓴다 → 화면과 판정이 같은 기하.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';   // 모양만 사용(셰이딩은 직접)
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';         // 그리기 호출 줄이기
+
+const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const toBox = ([c, h]) => new THREE.Box3(V(c).sub(V(h)), V(c).add(V(h)));
+
+/** 상자 하나 → 지오메트리 (재질 번호를 정점 속성 aMat으로) */
+export function boxGeometry([c, h, mat, r = 0]) {
+  const g = r > 0 ? new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 2, r) : new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2);
+  g.translate(c[0], c[1], c[2]);
+  return withMat(g, mat);
+}
+/** 어떤 지오메트리든 position·normal만 남기고 aMat 속성을 붙임 (모든 메시를 셰이더 하나로 그리기 위해) */
+export function withMat(g, mat) {
+  g = g.index ? g.toNonIndexed() : g;
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+  g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(mat), 1));
+  return g;
+}
+
+/** 시험실 데이터 → { geometry, colliders, laserGate, terminal, door, start, exitZ, cameras, drones } */
+export function buildRoom(def) {
+  const solid = [...def.shell, ...def.props];
+  const d = def.door;
+  return {
+    id: def.id, title: def.title,
+    geometry: mergeGeometries([...solid, ...(def.decals || [])].map(boxGeometry)),
+    colliders: solid.map(toBox),
+    // 레이저가 켜져 있는 동안만 막는 문
+    laserGate: new THREE.Box3(new THREE.Vector3(d.x0, 0, d.z - 0.12), new THREE.Vector3(d.x1, d.h, d.z + 0.12)),
+    door: d,
+    terminal: { ...def.terminal, pos: V(def.terminal.pos) },
+    start: { ...def.start, yaw: THREE.MathUtils.degToRad(def.start.yaw), pitch: THREE.MathUtils.degToRad(def.start.pitch) },
+    exitZ: def.exitZ,
+    cameras: def.cameras.map(c => ({ ...c, pos: V(c.pos), aim: V(c.aim), sweep: THREE.MathUtils.degToRad(c.sweep || 0) })),
+    drones: def.drones.map(dr => ({ ...dr, path: dr.path.map(([x, z]) => new THREE.Vector3(x, dr.y, z)), pitch: THREE.MathUtils.degToRad(dr.pitch) })),
+  };
+}
