@@ -2,12 +2,13 @@
 // 렌더링·입력 연결은 main.js, 화면 표시는 ui/hud.js. 여기는 '무엇이 일어나는가'만.
 //
 // 규칙 (설계 기록 123·125번, 요구사항 5-6~5-9, 결정 D1·D2·D5·D7):
-//  · 세상 시간은 항상 흐름. Tab = 해킹 모드: 세상 시간 0.2배, 플레이어는 이동 불가(시점만), 벽은 테두리만
+//  · 세상 시간은 항상 흐름. Tab = 해킹 모드: 세상 시간 0.1배, 벽은 테두리만
+//  · 플레이어 몸(걷기·앉기·점프·낙하)도 세상 시간을 따름 → 해킹 모드에서는 천천히 움직임. 시점(마우스)만 실제 시간
+//    (11/26 본인 요청으로 결정 D5 '해킹 모드 중 이동 불가' → '세상과 같은 배율로 이동')
 //  · 해킹 모드에서 조준한 대상(감시 카메라·드론)에 [E] → 해킹 '강제 종료'(데이터 구동, hack/defs.js)
 //  · 대상은 벽 너머에서도 보이지만 해킹은 직접 보이고 15 m 안일 때만
 //  · 단말기 [E](1인칭) → 출구 레이저 해제 → 출구 복도로 나가면 통과
 //  · 노출 게이지는 감시 장치(CCTV·드론)마다 따로 (11/26 본인 요청): 한 장치의 게이지가 가득 차면 발각
-//  · 해킹 모드에서는 플레이어의 낙하(중력)도 세상 시간을 따름 — 공중에서 Tab을 누르면 천천히 떨어짐
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { exposureEach } from '../stealth/detect.js';
@@ -84,11 +85,11 @@ export class TestRun {
   /** 한 프레임. dt = 실제 시간. 반환: 이번 프레임의 감시 빛 목록(렌더에 그대로 넘김) */
   update(dt, fpCam) {
     const P = this.player;
-    P.canMove = this.mode === 'fp' && this.started;    // 결정 D5: 해킹 모드에서는 이동 불가
+    P.canMove = this.mode !== 'clear' && this.started;  // 결정 D5(11/26 변경): 해킹 모드에서도 이동 — 속도는 세상 시간 배율만큼
     P.canLook = this.mode !== 'clear';                  // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기)
-    P.update(dt, this.clock.scale);                     // 중력·낙하는 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
+    P.update(dt, this.clock.scale);                     // 몸(이동·앉기·중력)은 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
 
-    // 시간 규칙: 평소 1배, 해킹 모드 0.2배 (멈춰 있어도 세상은 흐름)
+    // 시간 규칙: 평소 1배, 해킹 모드 0.1배 (멈춰 있어도 세상은 흐름)
     const wdt = this.clock.tick(dt, this.mode === 'hack' ? CONFIG.time.hackScale : 1);
     const H = CONFIG.hack;
     this.hackMix += ((this.mode === 'hack' ? 1 : 0) - this.hackMix) * Math.min(1, dt / H.enterTime * 2.5);
@@ -121,7 +122,7 @@ export class TestRun {
         const name = lights[full].name;
         this.reset(false); this.say(`발각 (${name}) — 시험실을 처음부터 다시`);
       }
-      if (!this.laserOn && P.pos.z < this.room.exitZ && this.mode === 'fp') { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
+      if (!this.laserOn && P.pos.z < this.room.exitZ) { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
     }
     this.alarm = Math.max(0, this.alarm - dt * 1.2);
 

@@ -1,7 +1,7 @@
 // [MINE] 1인칭 시점·이동·앉기·점프·충돌. 미용실 저장소 src/player/controls.js(같은 충돌 방식)에서 가져와 고침:
 //  · 시점 회전을 PointerLockControls 대신 직접 처리(yaw·pitch, 'YXZ' 오일러) — 해킹 모드에서 이동만 막기 위해
 //  · 앉기(C, 켜고 끄기)·점프(Space)·중력·상자 위에 올라서기 추가 (11/26 본인 요청: 사물 뒤에 숨기, 나중에 점프 스테이지)
-//  · 중력·낙하는 세상 시간 배율을 따름 (11/26 본인 요청: 해킹 모드에서 공중이면 천천히 떨어짐)
+//  · 몸의 움직임(걷기·앉기·점프·낙하)은 세상 시간 배율을 따름 (11/26 본인 요청: 해킹 모드에서는 모두 느리게). 시점 회전만 실제 시간
 //
 // 충돌(가로): 플레이어를 XZ 평면의 원(반지름 r)으로 보고, 각 AABB를 r만큼 부풀린 사각형과 x축 이동·z축 이동을 따로 검사
 //   (한 축씩 막으면 벽을 따라 미끄러지듯 움직임). 내 발 높이 + 턱(stepUp)보다 낮은 상자, 머리보다 높은 상자는 무시.
@@ -76,14 +76,14 @@ export class Player {
     return c;
   }
 
-  /** dt = 실제 시간, timeScale = 세상 시간 배율(해킹 모드 0.2): 가로 이동·앉기는 실제 시간, 중력·낙하는 세상 시간 */
+  /** dt = 실제 시간, timeScale = 세상 시간 배율(해킹 모드 0.1): 몸의 움직임은 모두 wdt = dt × 배율로 계산 */
   update(dt, timeScale = 1) {
-    const P = CONFIG.player, k = this.keys;
+    const P = CONFIG.player, k = this.keys, wdt = dt * timeScale;
     this.moved = 0;
     // 앉기: 일어서려는데 머리 위가 막혀 있으면 앉은 채로
     let wantCrouch = this.crouch;
     if (!wantCrouch && this.crouchT > 0 && this.ceilingBetween(this.pos.x, this.pos.z, this.pos.y + P.crouchHeight, this.pos.y + P.height) < Infinity) wantCrouch = true;
-    this.crouchT = THREE.MathUtils.clamp(this.crouchT + (wantCrouch ? 1 : -1) * dt / P.crouchTime, 0, 1);
+    this.crouchT = THREE.MathUtils.clamp(this.crouchT + (wantCrouch ? 1 : -1) * wdt / P.crouchTime, 0, 1);
 
     // 가로 이동
     if (this.canMove) {
@@ -92,7 +92,7 @@ export class Player {
         let sp = k.has('ShiftLeft') || k.has('ShiftRight') ? P.run : P.walk;
         sp *= lerp(1, P.crouchSpeed, this.crouchT);
         const f = this.forward(), r = new THREE.Vector3(-f.z, 0, f.x);
-        const m = f.multiplyScalar(fwd).add(r.multiplyScalar(side)).normalize().multiplyScalar(sp * dt);
+        const m = f.multiplyScalar(fwd).add(r.multiplyScalar(side)).normalize().multiplyScalar(sp * wdt);
         const x0 = this.pos.x, z0 = this.pos.z;
         if (!this.blocked(this.pos.x + m.x, this.pos.z)) this.pos.x += m.x;
         if (!this.blocked(this.pos.x, this.pos.z + m.z)) this.pos.z += m.z;
@@ -103,8 +103,7 @@ export class Player {
     this.jumpQueued = false;
 
     // 세로: 중력 → 땅에 닿으면 멈춤, 머리가 천장에 닿으면 위로 속도 0
-    // 세상 시간으로 적분: 해킹 모드(0.2배)에서는 공중에 뜬 몸도 느리게 오르내림 (속도는 그대로 두고 흐르는 시간만 줄임)
-    const wdt = dt * timeScale;
+    // 세상 시간으로 적분: 해킹 모드에서는 공중에 뜬 몸도 느리게 오르내림 (속도는 그대로 두고 흐르는 시간만 줄임)
     const ground = this.groundAt(this.pos.x, this.pos.z, this.pos.y);
     this.vy -= P.gravity * wdt;
     let y = this.pos.y + this.vy * wdt;
