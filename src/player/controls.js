@@ -1,10 +1,14 @@
-// [MINE] 1인칭 시점·이동·충돌. 미용실 저장소 src/player/controls.js(같은 충돌 방식)에서 가져와 고침:
-//  · 시점 회전을 PointerLockControls 대신 직접 처리(yaw·pitch, 'YXZ' 오일러) — 해킹 모드에서 시점·이동을 따로 막기 위해
-//  · 앉기 제거, 이동한 비율(moved)을 돌려줌(시간 규칙에 사용)
-// 충돌: 플레이어를 XZ 평면의 원(반지름 r)으로 보고, 각 AABB를 r만큼 부풀린 사각형과 x축 이동·z축 이동을 따로 검사
-//       (한 축씩 막으면 벽을 따라 미끄러지듯 움직임).
+// [MINE] 1인칭 시점·이동·앉기·점프·충돌. 미용실 저장소 src/player/controls.js(같은 충돌 방식)에서 가져와 고침:
+//  · 시점 회전을 PointerLockControls 대신 직접 처리(yaw·pitch, 'YXZ' 오일러) — 해킹 모드에서 이동만 막기 위해
+//  · 앉기(C, 켜고 끄기)·점프(Space)·중력·상자 위에 올라서기 추가 (11/26 본인 요청: 사물 뒤에 숨기, 나중에 점프 스테이지)
+//
+// 충돌(가로): 플레이어를 XZ 평면의 원(반지름 r)으로 보고, 각 AABB를 r만큼 부풀린 사각형과 x축 이동·z축 이동을 따로 검사
+//   (한 축씩 막으면 벽을 따라 미끄러지듯 움직임). 내 발 높이 + 턱(stepUp)보다 낮은 상자, 머리보다 높은 상자는 무시.
+// 충돌(세로): 발밑 원과 겹치는 상자 중 발 높이 + 턱 이하인 것의 윗면 최대값 = 땅. 머리 위 상자의 아랫면 = 천장.
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+
+const lerp = THREE.MathUtils.lerp;
 
 export class Player {
   /** colliders: () => Box3[] (레이저처럼 켜고 꺼지는 막이 있어 함수로 받음) */
@@ -12,57 +16,104 @@ export class Player {
     this.camera = camera; this.dom = dom; this.colliders = colliders;
     this.pos = new THREE.Vector3();   // 발 위치
     this.yaw = 0; this.pitch = 0;
+    this.vy = 0; this.onGround = true;
+    this.crouch = false; this.crouchT = 0;   // 앉기 목표 / 진행 0(섬)~1(앉음)
+    this.jumpQueued = false;
     this.keys = new Set();
     this.canMove = true; this.canLook = true;
-    this.moved = 0;                   // 이번 프레임 이동 속도 / 걷기 속도 (0~1.6)
-    this.lookKick = 0;                // 최근 시점 회전량 (시간 규칙용, 0~1)
-    addEventListener('keydown', (e) => { if (!e.repeat) this.keys.add(e.code); });
+    this.moved = 0;                   // 이번 프레임 이동 속도 / 걷기 속도
+    this.lookScale = 1;               // 확대 중에는 마우스 감도를 시야각에 맞춰 줄임
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      if (e.code === 'Space') this.jumpQueued = true;
+      if (e.code === 'KeyC') this.crouch = !this.crouch;
+    });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     addEventListener('mousemove', (e) => {
       if (!this.locked || !this.canLook) return;
-      const k = CONFIG.player.mouse;
+      const k = CONFIG.player.mouse * this.lookScale;
       this.yaw -= e.movementX * k;
       this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * k, -1.3, 1.3);
-      this.lookKick = Math.min(1, this.lookKick + Math.hypot(e.movementX, e.movementY) * 0.004);
     });
   }
   get locked() { return document.pointerLockElement === this.dom; }
   lock() { this.dom.requestPointerLock?.()?.catch?.(() => {}); }
 
-  place(x, z, yaw, pitch = 0) { this.pos.set(x, 0, z); this.yaw = yaw; this.pitch = pitch; this.sync(); }
+  place(x, z, yaw, pitch = 0) {
+    this.pos.set(x, 0, z); this.yaw = yaw; this.pitch = pitch;
+    this.vy = 0; this.onGround = true; this.crouch = false; this.crouchT = 0; this.jumpQueued = false;
+    this.sync();
+  }
   /** 앞 방향 (XZ 평면): yaw 0이면 −z */
   forward() { return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
+  get height() { const P = CONFIG.player; return lerp(P.height, P.crouchHeight, this.crouchT); }
+  get eye() { const P = CONFIG.player; return lerp(P.eye, P.crouchEye, this.crouchT); }
+  /** 발각 표본점 높이: 선 자세 [0.3, 0.8, 1.3]을 지금 키에 맞춰 줄임 (앉으면 낮은 엄폐물 뒤에 다 숨음) */
+  sampleHeights() { const k = this.height / CONFIG.player.height; return CONFIG.detect.sampleHeights.map(h => h * k); }
 
-  blocked(x, z) {
+  /** 발밑 원(x, z, 반지름 r)과 XZ로 겹치는 상자 */
+  *overlapping(x, z) {
     const r = CONFIG.player.radius;
-    for (const b of this.colliders()) {
-      if (b.max.y < this.pos.y + 0.25 || b.min.y > this.pos.y + 1.5) continue;   // 발목보다 낮은 것·머리 위 것은 무시
-      if (x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) return true;
-    }
+    for (const b of this.colliders()) if (x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) yield b;
+  }
+  blocked(x, z, y = this.pos.y) {
+    const top = y + this.height;
+    for (const b of this.overlapping(x, z)) if (b.max.y > y + CONFIG.player.stepUp && b.min.y < top) return true;
     return false;
+  }
+  groundAt(x, z, y) {
+    let g = -Infinity;
+    for (const b of this.overlapping(x, z)) if (b.max.y <= y + CONFIG.player.stepUp + 1e-3 && b.max.y > g) g = b.max.y;
+    return g;
+  }
+  /** y에서 y + h 사이에 머리를 막는 상자가 있는가 (일어서기·점프 천장) */
+  ceilingBetween(x, z, y0, y1) {
+    let c = Infinity;
+    for (const b of this.overlapping(x, z)) if (b.min.y >= y0 - 1e-3 && b.min.y < y1) c = Math.min(c, b.min.y);
+    return c;
   }
 
   update(dt) {
-    this.lookKick = Math.max(0, this.lookKick - dt * 4);
+    const P = CONFIG.player, k = this.keys;
     this.moved = 0;
+    // 앉기: 일어서려는데 머리 위가 막혀 있으면 앉은 채로
+    let wantCrouch = this.crouch;
+    if (!wantCrouch && this.crouchT > 0 && this.ceilingBetween(this.pos.x, this.pos.z, this.pos.y + P.crouchHeight, this.pos.y + P.height) < Infinity) wantCrouch = true;
+    this.crouchT = THREE.MathUtils.clamp(this.crouchT + (wantCrouch ? 1 : -1) * dt / P.crouchTime, 0, 1);
+
+    // 가로 이동
     if (this.canMove) {
-      const k = this.keys;
       const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0), side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
       if (fwd || side) {
-        const sp = k.has('ShiftLeft') || k.has('ShiftRight') ? CONFIG.player.run : CONFIG.player.walk;
+        let sp = k.has('ShiftLeft') || k.has('ShiftRight') ? P.run : P.walk;
+        sp *= lerp(1, P.crouchSpeed, this.crouchT);
         const f = this.forward(), r = new THREE.Vector3(-f.z, 0, f.x);
         const m = f.multiplyScalar(fwd).add(r.multiplyScalar(side)).normalize().multiplyScalar(sp * dt);
         const x0 = this.pos.x, z0 = this.pos.z;
         if (!this.blocked(this.pos.x + m.x, this.pos.z)) this.pos.x += m.x;
         if (!this.blocked(this.pos.x, this.pos.z + m.z)) this.pos.z += m.z;
-        this.moved = Math.hypot(this.pos.x - x0, this.pos.z - z0) / Math.max(dt, 1e-4) / CONFIG.player.walk;
+        this.moved = Math.hypot(this.pos.x - x0, this.pos.z - z0) / Math.max(dt, 1e-4) / P.walk;
       }
+      if (this.jumpQueued && this.onGround) { this.vy = P.jump; this.onGround = false; }
     }
+    this.jumpQueued = false;
+
+    // 세로: 중력 → 땅에 닿으면 멈춤, 머리가 천장에 닿으면 위로 속도 0
+    const ground = this.groundAt(this.pos.x, this.pos.z, this.pos.y);
+    this.vy -= P.gravity * dt;
+    let y = this.pos.y + this.vy * dt;
+    if (this.vy > 0) {
+      const c = this.ceilingBetween(this.pos.x, this.pos.z, this.pos.y + this.height, y + this.height);
+      if (c < Infinity) { y = c - this.height; this.vy = 0; }
+    }
+    if (y <= ground) { y = ground; this.vy = 0; this.onGround = true; } else this.onGround = false;
+    this.pos.y = y;
     this.sync();
   }
   sync() {
-    this.camera.position.set(this.pos.x, this.pos.y + CONFIG.player.eye, this.pos.z);
+    this.camera.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 }

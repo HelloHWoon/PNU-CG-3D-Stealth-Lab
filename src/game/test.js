@@ -99,7 +99,7 @@ export class TestRun {
     const lights = this.devices.lights(this.clock.world);
     if (this.mode !== 'clear' && this.started) {
       const D = CONFIG.detect;
-      const ex = exposure(lights, P.pos, this.colliders());
+      const ex = exposure(lights, P.pos, this.colliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
       this.expoAmt = ex.amount; this.expoWho = ex.who;
       this.expo = ex.amount > D.minSeen ? Math.min(1, this.expo + wdt * D.rise * (D.riseBase + ex.amount)) : Math.max(0, this.expo - wdt * D.fall);
       if (this.expo >= 1) {
@@ -113,7 +113,7 @@ export class TestRun {
 
     // 조준: 해킹 모드는 감시 장치, 1인칭은 단말기
     const T = this.targets();
-    if (this.mode === 'hack') this.target = updateTargets(T, fpCam, this.room.colliders);
+    if (this.mode === 'hack') this.target = updateTargets(T, fpCam, this.room.colliders, this.target);
     else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' ? this.aimTerminal(fpCam) : null; }
     return lights;
   }

@@ -28,13 +28,13 @@ vec3 vol(vec2 uv) {
 }
 // 빨간 빛줄기: 흰 배경에 빨강을 더하면 분홍이 되어 묻히므로, 빛줄기가 짙은 만큼 배경의 초록·파랑을 빼서(물들임) 붉게 만든 뒤 조금 더한다
 vec3 withBeam(vec3 hdr, vec3 v) {
-  float a = 1.0 - exp(-7.0 * (v.r + v.g + v.b));
-  return mix(hdr, hdr * vec3(1.0, 0.1, 0.07), a * 0.9) + v * 0.6;
+  float a = 1.0 - exp(-9.0 * (v.r + v.g + v.b));
+  return mix(hdr, hdr * vec3(0.9, 0.03, 0.025), a * 0.95) + v * 0.4;
 }
 vec3 normalView(vec2 uv) { return aces(withBeam(texture(tHDR, uv).rgb, vol(uv)) * uExposure); }
 
 // 해킹 모드: 장면 밝기는 아주 어두운 적갈색 바탕으로만, 그 위에 테두리·대상·감시 빛
-vec3 hackView(vec2 uv, float streak) {
+vec3 hackView(vec2 uv, float streak, vec3 v) {
   vec3 hdr = texture(tHDR, uv).rgb;
   float lum = dot(aces(hdr * uExposure), vec3(0.299, 0.587, 0.114));
   vec3 col = vec3(0.05, 0.012, 0.01) * (0.25 + 0.75 * lum);                  // 면: 거의 검게
@@ -47,7 +47,7 @@ vec3 hackView(vec2 uv, float streak) {
   float pulse = 0.8 + 0.2 * sin(uTime * 9.0);
   col += vec3(1.0, 0.12, 0.06) * h.b * 0.9 * pulse;                          // 해킹 대상
   col += vec3(1.0, 0.85, 0.8) * h.a * 0.35;                                  // 고른 대상은 더 하얗게 빛남
-  col += vol(uv) * uExposure * vec3(1.0, 0.4, 0.25) * 0.55;                  // 감시 빛: 주황빛 번짐
+  col += v * uExposure * vec3(1.0, 0.4, 0.25) * 0.55;                  // 감시 빛: 주황빛 번짐
   return col;
 }
 
@@ -70,7 +70,8 @@ void main() {
     // 가로 번짐은 일부 줄(약 30 %)에만, 길이는 대부분 짧고 가끔 길게
     float rr = hash(vec2(floor(uv.y * 270.0), floor(uTime * 9.0)));
     float streak = rr > 0.7 - 0.3 * B ? (0.004 + 0.06 * pow(hash(vec2(floor(uv.y * 270.0), 5.0 + floor(uTime * 9.0))), 4.0)) * (1.0 + 2.0 * B) : 0.0;
-    vec3 hc = hackView(huv, streak);
+    vec3 v = vol(huv);                         // 부피광은 한 번만 읽음 (1차: 해킹 화면·일반 화면에서 두 번씩 → 합성 4.4 ms)
+    vec3 hc = hackView(huv, streak, v);
     // 색수차: 테두리를 좌우로 어긋나게 한 번씩 더 읽어 빨강·파랑 테두리 번짐 (전체를 세 번 그리면 비싸서 테두리만)
     float ca = 0.0025 + 0.01 * B;
     vec4 hl = texture(tHack, huv + vec2(ca, 0.0)), hr = texture(tHack, huv - vec2(ca, 0.0));
@@ -78,10 +79,9 @@ void main() {
     hc *= 0.86 + 0.14 * sin(fc.y * 3.14159 * 0.5);                               // 주사선
     hc += (hash(fc + fract(uTime) * 91.0) - 0.5) * 0.035;                        // 잡음
     hc *= 0.35 + 0.65 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.45); // 비네트
-    vec3 nc = normalView(uv);
-    // 전환: 화면이 위에서부터가 아니라 띠 단위로 깜빡이며 바뀜
+    // 전환: 화면이 위에서부터가 아니라 띠 단위로 깜빡이며 바뀜. 다 바뀐 뒤에는 일반 화면을 계산하지 않음
     float m = clamp((H - 0.6 * r) / 0.4, 0.0, 1.0);
-    col = mix(nc, hc, m);
+    col = m >= 1.0 ? hc : mix(normalView(uv), hc, m);
   }
   if (uCCTV > 0.5) {
     float l = dot(col, vec3(0.299, 0.587, 0.114));

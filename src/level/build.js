@@ -24,7 +24,11 @@ export function boxGeometry([c, h, mat, r = 0]) {
 export function withMat(g, mat) {
   g = g.index ? g.toNonIndexed() : g;
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-  g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(mat), 1));
+  const n = g.attributes.position.count;
+  g.setAttribute('aMat', new THREE.Float32BufferAttribute(new Float32Array(n).fill(mat), 1));
+  // 상자 경계 기본값 0 (외곽선 없음). 레벨 상자는 boxGeometry에서 덮어씀
+  g.setAttribute('aBMin', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aBMax', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
   return g;
 }
 

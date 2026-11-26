@@ -24,6 +24,7 @@ export function makeRobot(scene, fpCam, mk) {
     /** 몸을 플레이어 위치·방향에 맞추고, 걸을 때 장치를 살짝 흔든다 */
     update(player, realTime) {
       body.position.copy(player.pos); body.rotation.y = player.yaw;
+      body.scale.y = player.height / 1.45;   // 앉으면 몸이 낮아짐 (감시 카메라 화면·그림자)
       hand.position.y = -0.21 + Math.sin(realTime * 9) * 0.006 * Math.min(1, player.moved);
     },
   };

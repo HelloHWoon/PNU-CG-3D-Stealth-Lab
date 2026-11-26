@@ -10,7 +10,7 @@ import { segmentHitsBox } from '../stealth/detect.js';
 const fwd = new THREE.Vector3(), to = new THREE.Vector3(), eye = new THREE.Vector3();
 
 /** targets: devices.targets(), cam: 1인칭 카메라, boxes: 충돌 상자 → 고른 대상(또는 null). 모든 대상의 reachable·avail도 갱신 */
-export function updateTargets(targets, cam, boxes) {
+export function updateTargets(targets, cam, boxes, prev = null) {
   cam.getWorldDirection(fwd); cam.getWorldPosition(eye);
   const cosMax = Math.cos(THREE.MathUtils.degToRad(CONFIG.hack.aimAngle));
   let best = null, bestCos = cosMax;
@@ -29,6 +29,11 @@ export function updateTargets(targets, cam, boxes) {
     if (ok && c2 > (best ? bestCos : -2)) { best = t; bestCos = c2; }
     t.sel = false;
   }
-  if (best) best.sel = true;
+  // 끈끈함: 방금 고른 대상이 허용 각의 2배 안에 있으면 유지 (확대 중 살짝 흔들려도 창이 깜빡이지 않게)
+  if (prev && prev !== best && targets.includes(prev)) {
+    to.copy(prev.center()).sub(eye).normalize();
+    if (Math.acos(Math.min(1, fwd.dot(to))) <= 2 * Math.acos(cosMax) + Math.atan2(prev.radius, prev.dist)) best = prev;
+  }
+  for (const t of targets) t.sel = t === best;
   return best;
 }

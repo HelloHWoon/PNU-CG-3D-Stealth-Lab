@@ -5,14 +5,19 @@ import { LIGHTS } from './common.js';
 // 장면 패스 정점 셰이더: 월드 위치·법선·재질 번호를 넘긴다
 export const worldVert = /* glsl */`
 in float aMat;
+in vec3 aBMin;          // 이 면이 속한 상자의 최소·최대 좌표 (레벨 상자만, 나머지는 0 → 외곽선 없음)
+in vec3 aBMax;
 out vec3 vW;
 out vec3 vN;
+out vec3 vMin;
+out vec3 vMax;
 flat out int vMat;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vW = w.xyz;
   vN = normalize(mat3(modelMatrix) * normal);
   vMat = int(aMat + 0.5);
+  vMin = aBMin; vMax = aBMax;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
@@ -21,6 +26,8 @@ precision highp float;
 ${LIGHTS}
 in vec3 vW;
 in vec3 vN;
+in vec3 vMin;
+in vec3 vMax;
 flat in int vMat;
 out vec4 fragColor;
 uniform vec3 uCamPos;
@@ -41,6 +48,16 @@ float keyShadow(vec3 wp) {
   float sum = 0.0;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) sum += texture(uKeyShadow, vec3(c.xy + vec2(x, y) * uKeyTexel * 1.8, c.z));
   return sum / 9.0;
+}
+
+// 물체 외곽선 (일반 화면): 해킹 모드 테두리와 같은 판정 — 세 축 중 두 축 이상이 상자 경계에 가까우면 모서리.
+// 장면 패스 안에서 바로 계산하므로 추가 패스가 없고, 가려진 모서리는 깊이 검사로 저절로 빠진다.
+float boxEdge() {
+  if (vMax.x <= vMin.x) return 0.0;
+  vec3 d = min(vW - vMin, vMax - vW);
+  vec3 w = fwidth(vW) * 1.1 + 1e-4;
+  vec3 near = 1.0 - smoothstep(w * 0.5, w * 1.5, d);
+  return max(max(near.x * near.y, near.y * near.z), near.z * near.x);
 }
 
 void main() {
@@ -64,9 +81,11 @@ void main() {
     if (cone <= 0.0) continue;
     vec2 luv;
     float vis = cone * spotShadowUV(i, vW + n * uNormalOffset, true, luv);
-    float e = uLInt[i] * vis * glitchLight(i, luv) * max(dot(n, L), 0.0) / (d * d);   // 받은 빛 (지직거림 포함)
+    float gl = glitchLight(i, luv);
+    float e = uLInt[i] * vis * gl * max(dot(n, L), 0.0) / (d * d);   // 받은 빛 (지직거림 포함)
     spots += RED * e;
-    redAmt += 1.0 - exp(-4.0 * e);
+    // 물들이는 정도는 받은 빛의 양이 아니라 '감시 범위 안인가'(원뿔 × 그림자)로: 멀리 있는 카메라도 범위 전체가 진한 빨강
+    redAmt = max(redAmt, vis * min(gl, 1.0));
     if (i != uHatchOwn) covered = max(covered, vis);
   }
   redAmt = clamp(redAmt, 0.0, 1.0);
@@ -80,7 +99,9 @@ void main() {
       alb *= 1.0 - 0.06 * smoothstep(0.494, 0.499, max(g.x, g.y));
     }
     vec3 base = alb * (amb * ao * 0.95 + vec3(1.0, 0.99, 0.97) * kd * 0.45);
-    col = mix(base, base * vec3(1.0, 0.05, 0.035), redAmt * 0.95) + alb * spots * 0.15;
+    // 감마 보정이 어두운 값을 크게 끌어올리므로(0.03 → 0.2) 초록·파랑을 거의 다 빼야 진한 빨강이 된다
+    col = mix(base, base * vec3(0.9, 0.012, 0.01), redAmt * 0.98) + alb * spots * 0.04;
+    col *= 1.0 - 0.5 * boxEdge();               // 물체 외곽선: 벽·바닥과 구분
     if (uHatchOwn > -2 && covered > 0.08) {    // 해킹한 카메라 화면: 다른 감시 빛이 닿는 곳에 빗금
       float hatch = step(0.7, fract((vW.x + vW.z) * 1.6));
       col += RED * hatch * 0.9 * clamp(covered * 3.0, 0.0, 1.0);

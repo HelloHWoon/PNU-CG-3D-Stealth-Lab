@@ -40,22 +40,27 @@ float spotShadowUV(int i, vec3 wp, bool soft, out vec2 luv) {
 float spotShadow(int i, vec3 wp, bool soft) { vec2 luv; return spotShadowUV(i, wp, soft, luv); }
 
 // ---- 감시 빛의 '지직거림' (보이는 것만 흔들고, 원뿔 경계·그림자 = 판정은 그대로) ----
-// 빛 화면 좌표(luv)의 가로줄마다 밝기를 24 Hz로 무작위로 흔들고, 가끔 줄을 점선처럼 찢고,
-// 밝은 주사선 하나가 원뿔을 훑고 지나가게 한다 → 낡은 프로젝터·스캐너 같은 디지털 노이즈.
-// 최소 밝기를 남겨 두어(0.35) 감시 범위는 항상 읽힌다.
+// 1차(11/26 18시): 줄마다 24 Hz 무작위 밝기 ±15 % + 상시 7 % 찢어진 띠 → 본인 "눈이 아플 정도로 심함".
+// 2차(지금): 평소에는 거의 고요하게, 가끔 짧게 튀는 '사건'으로 디지털 느낌을 낸다.
+//  · 줄 밝기: 초당 6번 바뀌되 이웃 값 사이를 부드럽게 보간, 폭 ±4 %
+//  · 찢어진 띠: 빛마다 약 2.5초에 한 번, 0.12초 동안만
+//  · 훑고 지나가는 주사선: 약하게
 uniform float uTime;
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float glitchLight(int i, vec2 luv) {
   float fi = float(i);
-  float tq = floor(uTime * 24.0);
-  float row = floor(luv.y * 70.0);
-  float g = 0.7 + 0.3 * hash12(vec2(row + fi * 131.0, tq));                       // 줄마다 밝기 흔들림
-  float tear = step(0.93, hash12(vec2(floor(luv.y * 22.0) + fi * 17.0, floor(uTime * 11.0))));   // 가끔 찢어진 띠
-  float dash = step(0.4, fract(luv.x * 26.0 + hash12(vec2(row, tq)) * 9.0));
-  g *= mix(1.0, 0.35 + 0.65 * dash, tear);
-  g *= 0.88 + 0.12 * hash12(vec2(fi * 7.0 + 3.0, tq));                              // 빔 전체 미세 떨림
-  float sweep = fract(uTime * 0.45 + fi * 0.37);                                    // 훑고 지나가는 주사선
-  g += 0.7 * exp(-abs(luv.y - sweep) * 90.0);
+  float row = floor(luv.y * 60.0);
+  float t = uTime * 6.0, t0 = floor(t), f = smoothstep(0.0, 1.0, fract(t));
+  float n = mix(hash12(vec2(row + fi * 131.0, t0)), hash12(vec2(row + fi * 131.0, t0 + 1.0)), f);
+  float g = 0.96 + 0.08 * n;
+  if (fract(uTime * 0.4 + fi * 0.31) < 0.05) {                                    // 글리치 사건
+    float tq = floor(uTime * 20.0);
+    float tear = step(0.7, hash12(vec2(floor(luv.y * 18.0) + fi * 17.0, tq)));
+    float dash = step(0.35, fract(luv.x * 20.0 + hash12(vec2(row, tq)) * 9.0));
+    g *= mix(1.0, 0.55 + 0.45 * dash, tear);
+  }
+  float sweep = fract(uTime * 0.3 + fi * 0.37);
+  g += 0.25 * exp(-abs(luv.y - sweep) * 70.0);
   return g;
 }
 

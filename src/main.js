@@ -13,6 +13,7 @@ import { makeRobot } from './player/robot.js';
 import { TestRun } from './game/test.js';
 import { Hud } from './ui/hud.js';
 import { Bench } from './debug/bench.js';
+import { exposure } from './stealth/detect.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -74,6 +75,7 @@ addEventListener('keydown', (e) => {
 });
 const begin = () => { run.start(); player.lock(); };
 renderer.domElement.addEventListener('click', begin);
+addEventListener('mousedown', (e) => { if (e.button === 0 && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
 hud.el.start.addEventListener('click', begin);
 
 // ---------------- 크기·루프 ----------------
@@ -84,6 +86,9 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 run.reset(true);
+// 셰이더 미리 준비: 해킹 모드 패스·합성 분기를 시작 화면에서 한 번 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지)
+pipe.setLights(devices.lights(0));
+pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos });
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60;
 function frame(now) {
@@ -91,13 +96,20 @@ function frame(now) {
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   step(dt);
   bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
-  hud.update(dt, run, lastLights, perfOn ? perfText() : null);
+  hud.update(dt, run, lastLights, perfOn ? perfText() : null, fpCam);
   requestAnimationFrame(frame);
 }
 let lastLights = [];
 function step(dt) {
   lastLights = run.update(dt, fpCam);
   robot.update(player, clock.real);
+  // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
+  const P = CONFIG.player, wantFov = run.mode === 'hack' && run.target ? P.zoomFov : P.fov;
+  if (Math.abs(fpCam.fov - wantFov) > 0.01) {
+    fpCam.fov += (wantFov - fpCam.fov) * Math.min(1, dt / P.zoomTime * 2.5);
+    fpCam.updateProjectionMatrix();
+  }
+  player.lookScale = Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(P.fov) / 2);
   pipe.setLights(lastLights);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
     hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos });
@@ -117,4 +129,5 @@ window.__sim = {
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },
   lights: () => devices.lights(clock.world),
+  expo: (L) => exposure(L, player.pos, run.colliders(), player.sampleHeights()).amount,
 };
