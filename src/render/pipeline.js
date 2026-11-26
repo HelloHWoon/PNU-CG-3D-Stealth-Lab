@@ -10,9 +10,12 @@ import { fsVert } from './shaders/fullscreen.js';
 import { ssaoFrag, blur4Frag } from './shaders/ssao.js';
 import { volumeFrag } from './shaders/volume.js';
 import { compositeFrag } from './shaders/composite.js';
+import { edgeVert, edgeFrag, targetVert, targetFrag } from './shaders/hack.js';
 
 // 레이어: WORLD = 모든 카메라, BODY = 플레이어 몸(감시 카메라 화면·그림자에만), HAND = 1인칭 장치(1인칭 화면에만)
 export const LAYER = { WORLD: 0, BODY: 1, HAND: 2 };
+const ADD = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+  depthTest: false, depthWrite: false, transparent: true };   // 해킹 모드 패스: 깊이 검사 없이 더하기
 export const MAX_LIGHTS = 3;   // 셰이더 배열 크기(NL)와 같아야 함
 
 function depthTarget(size) {
@@ -62,7 +65,7 @@ export class Pipeline {
     this.worldMat = mat(worldVert, worldFrag, {
       uniforms: { ...lightUniforms(), uCamPos: { value: new THREE.Vector3() }, uAO: { value: null }, uRes: { value: new THREE.Vector2() },
         uKeyDir: { value: this.keyDir }, uKeyVP: { value: new THREE.Matrix4() }, uKeyShadow: { value: this.keyRT.depthTexture }, uKeyTexel: { value: 1 / S.keySize },
-        uHatchOwn: { value: -2 }, uAOOn: { value: 1 }, uNormalOffset: { value: S.normalOffset } },
+        uHatchOwn: { value: -2 }, uAOOn: { value: 1 }, uNormalOffset: { value: S.normalOffset }, uTime: { value: 0 } },
     });
     this.lightU = [this.worldMat.uniforms];
 
@@ -80,10 +83,15 @@ export class Pipeline {
       uKernel: { value: kernel }, uRadius: { value: CONFIG.ssao.radius }, uPower: { value: CONFIG.ssao.power } });
     this.blurMat = fs(blur4Frag, { tIn: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.volMat = fs(volumeFrag, { ...lightUniforms(), tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
-      uCamPos: { value: new THREE.Vector3() }, uVolK: { value: CONFIG.volume.density }, uSteps: { value: CONFIG.volume.steps }, uSkip: { value: -1 } });
+      uCamPos: { value: new THREE.Vector3() }, uVolK: { value: CONFIG.volume.density }, uSteps: { value: CONFIG.volume.steps }, uSkip: { value: -1 }, uTime: { value: 0 } });
     this.lightU.push(this.volMat.uniforms);
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
-      uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure } });
+      uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure },
+      tHack: { value: null }, uHack: { value: 0 }, uBurst: { value: 0 }, uTime: { value: 0 } });
+    // 해킹 모드: 벽 테두리(X-ray)와 대상 강조
+    this.edgeMat = mat(edgeVert, edgeFrag, { ...ADD, uniforms: { tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uWidth: { value: CONFIG.hack.edgeWidth },
+      uOrigin: { value: new THREE.Vector3() }, uWave: { value: 0 }, uNearFar: { value: new THREE.Vector2() } } });
+    this.hackTargets = []; this.staticMesh = null;
     this.screenW = this.screenH = 1;
     this.resize(1, 1);
   }
@@ -95,7 +103,8 @@ export class Pipeline {
     [this.w, this.h] = sz(o.scale);
     [this.hw, this.hh] = sz(o.scale * o.half);
     [this.vw, this.vh] = sz(o.scale * o.volScale);
-    for (const k of ['hdrRT', 'preRT', 'aoRT', 'ao2RT', 'volRT']) this[k]?.dispose();
+    for (const k of ['hdrRT', 'preRT', 'aoRT', 'ao2RT', 'volRT', 'hackRT']) this[k]?.dispose();
+    this.hackRT = new THREE.WebGLRenderTarget(this.w, this.h);
     this.hdrRT = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, samples: o.msaa });
     this.preRT = new THREE.WebGLRenderTarget(this.hw, this.hh);
     this.preRT.depthTexture = new THREE.DepthTexture(this.hw, this.hh, THREE.UnsignedIntType);
@@ -121,6 +130,31 @@ export class Pipeline {
         u.uLCos.value[i].set(Math.cos(THREE.MathUtils.degToRad(L.inner)), Math.cos(THREE.MathUtils.degToRad(L.outer)));
         u.uLVP.value[i].multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       }
+    }
+  }
+
+  /** 해킹 모드에 그릴 것: 레벨 정적 메시(테두리)와 대상 목록 [{ group, sel, avail }] */
+  setHackScene(staticMesh, targets) {
+    this.staticMesh = staticMesh;
+    for (const t of targets) if (!t.hackMat) t.hackMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: targetVert, fragmentShader: targetFrag, ...ADD,
+      uniforms: { uSel: { value: 0 }, uAvail: { value: 1 } } });
+    this.hackTargets = targets;
+  }
+  /** 테두리·대상을 hackRT에 그림 (깊이 검사 없음, 더하기) */
+  renderHack(cam, view) {
+    const r = this.r;
+    r.setRenderTarget(this.hackRT); r.setClearColor(0x000000, 0); r.clear();
+    const eu = this.edgeMat.uniforms;
+    eu.tDepth.value = this.preRT.depthTexture; eu.uRes.value.set(this.w, this.h);
+    eu.uOrigin.value.copy(view.origin); eu.uWave.value = view.wave; eu.uNearFar.value.set(cam.near, cam.far);
+    const sm = this.staticMesh, keep = sm.material; sm.material = this.edgeMat;
+    r.render(sm, cam); sm.material = keep;
+    for (const t of this.hackTargets) {
+      t.hackMat.uniforms.uSel.value = t.sel ? 1 : 0; t.hackMat.uniforms.uAvail.value = t.avail;
+      const swapped = [];
+      t.group.traverse(o => { if (o.isMesh && o.visible) { swapped.push([o, o.material]); o.material = t.hackMat; } });
+      r.render(t.group, cam);
+      for (const [o, m] of swapped) o.material = m;
     }
   }
 
@@ -163,6 +197,8 @@ export class Pipeline {
 
     // 4) 장면 (HDR, MSAA)
     const wu = this.worldMat.uniforms;
+    const tNow = performance.now() / 1000;
+    wu.uTime.value = tNow; this.volMat.uniforms.uTime.value = tNow;
     wu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
     wu.uAO.value = this.ao2RT.texture; wu.uRes.value.set(this.w, this.h); wu.uAOOn.value = this.opts.ao ? 1 : 0;
     wu.uHatchOwn.value = view.hatchOwn;
@@ -181,10 +217,15 @@ export class Pipeline {
       t.end();
     } else { r.setRenderTarget(this.volRT); r.setClearColor(0x000000, 1); r.clear(); }
 
+    // 5.5) 해킹 모드: 테두리·대상 (해킹 모드일 때만)
+    const hack = view.hack || 0;
+    if (hack > 0 && this.staticMesh) { t.begin('해킹'); this.renderHack(cam, view); t.end(); }
+
     // 6) 합성 → 화면
     const cu = this.compMat.uniforms;
     cu.tHDR.value = this.hdrRT.texture; cu.tVol.value = this.volRT.texture; cu.uVolTexel.value.set(1 / this.vw, 1 / this.vh); cu.uRes.value.set(this.w, this.h);
     cu.uCCTV.value = view.cctv ? 1 : 0; cu.uAlarm.value = view.alarm; cu.uNoiseT.value = (performance.now() % 10000) * 0.001; cu.uTimeScale.value = view.timeScale;
+    cu.tHack.value = this.hackRT.texture; cu.uHack.value = hack; cu.uBurst.value = view.burst || 0; cu.uTime.value = tNow;
     t.begin('합성');
     this.fs(this.compMat, null);
     t.end();

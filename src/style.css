@@ -38,3 +38,26 @@ body.cam #perf { top: 52px; }
 #start { cursor: pointer; pointer-events: auto; }
 #clear span { color: var(--ink-dim); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { #msg { transition: none; } }
+
+/* 해킹 모드: 화면이 어두운 적갈색이 되므로 글자는 흰색·주황빨강 */
+.hack-only { display: none; }
+body.hack .hack-only { display: block; }
+body.hack .lab, body.hack #roomTag { color: #f3e6e2; }
+body.hack .bar { background: rgba(255, 255, 255, .14); }
+body.hack #time .fill { background: #ff6a3d; }
+body.hack #xhair { display: none; }
+#hackTag { left: 50%; top: 22px; transform: translateX(-50%); font-family: var(--mono); font-size: 14px; letter-spacing: .3em; color: #ff6a3d; }
+#cap { left: 28px; bottom: 70px; width: 240px; }
+#cap .fill { background: #ff6a3d; }
+#cap .lab span { color: #f3e6e2; }
+#reticle { left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; }
+#reticle i { position: absolute; width: 10px; height: 10px; border: 0 solid #f3e6e2; }
+#reticle i:nth-child(1) { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+#reticle i:nth-child(2) { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+#reticle i:nth-child(3) { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+#reticle i:nth-child(4) { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+body.hack #reticle.on i { border-color: #ff6a3d; }
+body.hack #prompt { background: rgba(20, 4, 3, .78); color: #f3e6e2; font-family: var(--mono); font-weight: 600; top: calc(50% + 40px); }
+body.hack #prompt b { color: #ff6a3d; }
+body.hack #prompt .why { color: #b9908a; font-weight: 400; }
+body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }

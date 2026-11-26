@@ -9,9 +9,16 @@ const toBox = ([c, h]) => new THREE.Box3(V(c).sub(V(h)), V(c).add(V(h)));
 
 /** 상자 하나 → 지오메트리 (재질 번호를 정점 속성 aMat으로) */
 export function boxGeometry([c, h, mat, r = 0]) {
-  const g = r > 0 ? new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 2, r) : new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2);
+  let g = r > 0 ? new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 2, r) : new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2);
   g.translate(c[0], c[1], c[2]);
-  return withMat(g, mat);
+  g = withMat(g, mat);
+  // 해킹 모드 테두리용: 이 면이 속한 상자의 최소·최대 좌표 (셰이더에서 '두 축 이상이 경계에 가까우면 모서리')
+  const n = g.attributes.position.count;
+  const lo = new Float32Array(n * 3), hi = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { lo[i * 3 + k] = c[k] - h[k]; hi[i * 3 + k] = c[k] + h[k]; }
+  g.setAttribute('aBMin', new THREE.Float32BufferAttribute(lo, 3));
+  g.setAttribute('aBMax', new THREE.Float32BufferAttribute(hi, 3));
+  return g;
 }
 /** 어떤 지오메트리든 position·normal만 남기고 aMat 속성을 붙임 (모든 메시를 셰이더 하나로 그리기 위해) */
 export function withMat(g, mat) {

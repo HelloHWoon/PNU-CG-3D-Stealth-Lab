@@ -1,0 +1,26 @@
+// [MINE] 해킹 정의 (데이터). 새 해킹은 여기에 항목만 추가하고, 대상 쪽에 필요한 동작(예: setPowered)만 있으면 된다.
+// 이름·설명은 참고작(사이버펑크 2077)의 해킹 이름을 쓰지 않고 직접 지음.
+//  id        고유 이름 (스킬 노드가 이 id로 값을 바꿈)
+//  targets   적용할 수 있는 대상 종류(kind)
+//  cost      처리 용량 비용 / cooldown 재사용 대기(세상 시간 초)
+//  stats     스킬로 바뀌는 수치의 기본값
+//  apply(target, stats, ctx) → 효과 { until } — 대상 상태를 바꾸고 끝나는 시각을 돌려줌
+export const HACKS = {
+  shutdown: {
+    id: 'shutdown',
+    name: '강제 종료',
+    describe: (s) => `${s.duration}초 동안 전원을 끔`,
+    targets: ['cctv', 'drone'],
+    cost: 2,
+    cooldown: 0,
+    stats: { duration: 6 },
+    apply(target, stats, ctx) {
+      const until = ctx.world + stats.duration;
+      target.dev.offUntil = until;
+      return { until };
+    },
+    /** 이미 꺼져 있으면 다시 걸 필요 없음 */
+    blocked(target, ctx) { return target.dev.offUntil > ctx.world ? '이미 꺼져 있음' : null; },
+  },
+};
+export const HACK_ORDER = ['shutdown'];   // 정보 창에 보일 순서 (숫자 키 1, 2, …)

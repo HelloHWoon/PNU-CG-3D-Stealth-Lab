@@ -51,29 +51,36 @@ void main() {
   if (vMat == 4) { fragColor = vec4(RED * 2.6, 1.0); return; }
 
   float ao = mix(1.0, texture(uAO, gl_FragCoord.xy / uRes).r, uAOOn);
-  vec3 amb = mix(vec3(0.33, 0.34, 0.36), vec3(0.6, 0.61, 0.62), n.y * 0.5 + 0.5);
+  // 흰 공간: 흰 바닥·벽에서 되튄 빛이 많아 아래쪽(천장 면)도 꽤 밝다 → 하늘/땅 색 차이를 작게
+  vec3 amb = mix(vec3(0.74, 0.75, 0.78), vec3(1.0), n.y * 0.5 + 0.5);
   float kd = max(dot(n, uKeyDir), 0.0) * keyShadow(vW + n * 0.03);
 
   // 감시 빛: 원뿔 × 그림자 × 람베르트 / 거리²
-  vec3 spots = vec3(0.0); float covered = 0.0;
+  // 빨간 빛은 흰색에 더하면 분홍이 되므로, 빛이 닿은 만큼 표면 색을 빨강으로 '물들이고'(곱) 조금 더한다.
+  vec3 spots = vec3(0.0); float covered = 0.0, redAmt = 0.0;
   for (int i = 0; i < NL; i++) {
     if (uLInt[i] <= 0.0) continue;
     vec3 L; float d; float cone = coneOf(i, vW, L, d);
     if (cone <= 0.0) continue;
-    float vis = cone * spotShadow(i, vW + n * uNormalOffset, true);
-    spots += RED * uLInt[i] * vis * max(dot(n, L), 0.0) / (d * d);
+    vec2 luv;
+    float vis = cone * spotShadowUV(i, vW + n * uNormalOffset, true, luv);
+    float e = uLInt[i] * vis * glitchLight(i, luv) * max(dot(n, L), 0.0) / (d * d);   // 받은 빛 (지직거림 포함)
+    spots += RED * e;
+    redAmt += 1.0 - exp(-4.0 * e);
     if (i != uHatchOwn) covered = max(covered, vis);
   }
+  redAmt = clamp(redAmt, 0.0, 1.0);
 
   vec3 col;
   if (vMat == 0 || vMat == 5) {               // 흰 무광 (방 껍데기는 1.5 m 판 이음매)
-    vec3 alb = vec3(0.86);
+    vec3 alb = vec3(0.95);
     if (vMat == 0) {
       vec2 q = abs(n.y) > 0.5 ? vW.xz : (abs(n.x) > 0.5 ? vW.zy : vW.xy);
       vec2 g = abs(fract(q / 1.5) - 0.5);
-      alb *= 1.0 - 0.10 * smoothstep(0.494, 0.499, max(g.x, g.y));
+      alb *= 1.0 - 0.06 * smoothstep(0.494, 0.499, max(g.x, g.y));
     }
-    col = alb * (amb * ao * 0.8 + vec3(1.0, 0.99, 0.97) * kd * 0.7) + alb * spots;
+    vec3 base = alb * (amb * ao * 0.95 + vec3(1.0, 0.99, 0.97) * kd * 0.45);
+    col = mix(base, base * vec3(1.0, 0.05, 0.035), redAmt * 0.95) + alb * spots * 0.15;
     if (uHatchOwn > -2 && covered > 0.08) {    // 해킹한 카메라 화면: 다른 감시 빛이 닿는 곳에 빗금
       float hatch = step(0.7, fract((vW.x + vW.z) * 1.6));
       col += RED * hatch * 0.9 * clamp(covered * 3.0, 0.0, 1.0);

@@ -77,7 +77,7 @@ void main() {
       vec4 ch = c0 + t * cd; vec3 sc = ch.xyz / ch.w * 0.5 + 0.5;
       if (sc.z > 1.0) continue;
       sc.z -= uSpotBias;
-      sum += cone * shadowTap(i, sc, false) / max(dist * dist, 2.0);
+      sum += cone * shadowTap(i, sc, false) * glitchLight(i, sc.xy) / max(dist * dist, 2.0);   // 빛줄기도 같은 무늬로 지직거림
     }
     acc += RED * uLInt[i] * sum * dt;
   }

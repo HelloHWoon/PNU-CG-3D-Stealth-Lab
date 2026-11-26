@@ -44,6 +44,7 @@ let run;   // Player가 충돌 목록을 run에서 받으므로 아래에서 연
 const player = new Player(fpCam, renderer.domElement, () => run.colliders());
 const robot = makeRobot(scene, fpCam, mk);
 run = new TestRun({ room, devices, player, clock, scene, staticMesh, lasers });
+pipe.setHackScene(staticMesh, run.targets());   // 해킹 모드: 레벨 테두리 + 대상 강조
 const hud = new Hud();
 let perfOn = false;
 const bench = new Bench();
@@ -57,8 +58,8 @@ addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat || !run.started) return;
   if (e.code === 'KeyE') run.interact();
-  if (e.code === 'Tab') run.nextCam();
-  if (e.code === 'KeyQ') run.disableCam();
+  if (e.code === 'Tab') run.toggleHack();
+  if (/^Digit[1-4]$/.test(e.code)) run.applyHackIndex(+e.code.slice(5) - 1);
   if (e.code === 'KeyR') run.reset(true);
   if (e.code === 'F3') perfOn = !perfOn;
   if (!perfOn) return;
@@ -98,10 +99,8 @@ function step(dt) {
   lastLights = run.update(dt, fpCam);
   robot.update(player, clock.real);
   pipe.setLights(lastLights);
-  const camView = run.mode === 'cam';
-  const viewCam = camView ? devices.cams[run.camIdx] : null;
-  const own = camView ? devices.spotCams.indexOf(viewCam) : -2;   // 보고 있는 카메라 자신의 빛 번호 (빗금·안개에서 제외)
-  pipe.render(camView ? viewCam.view : fpCam, { cctv: camView, hatchOwn: camView ? own : -2, alarm: run.alarm, timeScale: clock.scale });
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
+    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos });
 }
 function perfText() {
   const o = pipe.opts, now = performance.now();
@@ -114,6 +113,7 @@ requestAnimationFrame(frame);
 window.__sim = {
   run, player, devices, clock, pipe, keys: player.keys,
   start: () => run.start(),
+  toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },
   lights: () => devices.lights(clock.world),

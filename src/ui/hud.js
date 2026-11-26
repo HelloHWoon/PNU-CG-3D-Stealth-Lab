@@ -10,7 +10,7 @@ function setWidth(el, f) { const s = (f * 100).toFixed(1) + '%'; if (el._w !== s
 export class Hud {
   constructor() {
     this.flashT = 0;
-    this.el = Object.fromEntries(['start', 'clear', 'msg', 'prompt', 'expoFill', 'expoWho', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag']
+    this.el = Object.fromEntries(['start', 'clear', 'msg', 'prompt', 'expoFill', 'expoWho', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
       .map(k => [k, $(k)]));
   }
   flash(text) { this.el.msg.textContent = text; this.el.msg.style.opacity = 1; this.flashT = 2.2; }
@@ -29,27 +29,31 @@ export class Hud {
     }
     this.flashT -= dt; if (this.flashT < 0) e.msg.style.opacity = 0;
 
-    const fp = run.mode !== 'cam';
-    document.body.classList.toggle('cam', !fp);
+    const hack = run.mode === 'hack';
+    document.body.classList.toggle('hack', run.hackMix > 0.5);
     setText(e.roomTag, `${run.room.id} / ${run.room.title}`);
     setWidth(e.expoFill, run.expo);
     setText(e.expoWho, run.expoAmt > 0.02 ? `감시 중: ${lights[run.expoWho]?.name ?? ''}` : '');
     setWidth(e.timeFill, run.clock.scale);
-    setText(e.timeLab, run.mode === 'cam' ? '시간 정지 (해킹 중)' : run.clock.scale < 0.1 ? '시간 거의 멈춤' : '시간 흐름');
+    setText(e.timeLab, `세상 시간 ×${run.clock.scale.toFixed(2)}`);
+    const H = run.hack;
+    setWidth(e.capFill, H.capacity / H.max);
+    setText(e.capNum, `${Math.floor(H.capacity)} / ${H.max}`);
+    setText(e.hackTag, `해킹 모드 · 세상 시간 ×${run.clock.scale.toFixed(2)}`);
 
+    // 안내: 1인칭 = 단말기, 해킹 모드 = 고른 대상과 해킹 (정보 창·확대는 다음 단계)
     const t = run.target;
-    setHidden(e.prompt, !(fp && t));
-    if (t) setHTML(e.prompt, t.type === 'cam' ? `${run.devices.cams[t.idx].def.name} <b>[E] 해킹</b>`
-      : run.laserOn ? `${run.room.terminal.name} · 출구 레이저 <b>[E] 해킹</b>` : `${run.room.terminal.name} · 레이저 해제됨`);
-
-    if (!fp) {
-      const c = run.devices.cams[run.camIdx], w = run.clock.world;
-      const off = c.def.kind === 'spot' && w < c.offUntil;
-      setHTML(e.rec, `<i></i>${c.def.name} · 해킹됨${off ? ` · 꺼짐 ${(c.offUntil - w).toFixed(1)}s` : ''}`);
-      const s = Math.floor(w);
-      setText(e.ts, `${run.room.id}   00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
-      setHTML(e.camHint, '[Q] 이 카메라 끄기 &nbsp; [Tab] 다음 카메라 &nbsp; [E] 몸으로 돌아가기<br>빗금 = 다른 감시 빛이 닿는 곳 · 그림자 = 사각지대');
+    let html = '';
+    if (hack && t) {
+      const c = H.check('shutdown', t, { world: run.clock.world });
+      const off = t.dev.offUntil > run.clock.world ? ` · 꺼짐 ${(t.dev.offUntil - run.clock.world).toFixed(1)}s` : '';
+      html = `${t.name} · ${t.label}${off}<br>` + (c.ok ? `<b>[E] 강제 종료</b> ${c.stats.duration}초 · 비용 ${c.stats.cost}` : `<span class="why">${c.reason}</span>`);
+    } else if (!hack && t?.type === 'terminal') {
+      html = run.laserOn ? `${run.room.terminal.name} · 출구 레이저 <b>[E] 해제</b>` : `${run.room.terminal.name} · 레이저 해제됨`;
     }
+    setHidden(e.prompt, !html);
+    if (html) setHTML(e.prompt, html);
+    e.reticle.classList.toggle('on', !!(hack && t));
     setHidden(e.perf, perfText == null);
     if (perfText != null) setText(e.perf, perfText);
   }

@@ -34,15 +34,26 @@ export class Devices {
       const eye = mk(new THREE.BoxGeometry(0.1, 0.06, 0.02), MAT.RED_GLOW); eye.position.set(0, -0.12, 0.36);
       g.add(big, small, eye); scene.add(g);
       const P = def.path, len = P.map((p, i) => p.distanceTo(P[(i + 1) % P.length]));
-      return { def, g, len, total: len.reduce((a, b) => a + b, 0), s: 0, pos: new THREE.Vector3(), heading: new THREE.Vector3(1, 0, 0), dir: new THREE.Vector3(0, -1, 0) };
+      return { def, g, len, total: len.reduce((a, b) => a + b, 0), s: 0, pos: new THREE.Vector3(), heading: new THREE.Vector3(1, 0, 0), dir: new THREE.Vector3(0, -1, 0),
+        offUntil: -1, drop: 0, vy: 0, eye };
     });
     this.reset();
   }
 
   reset() {
     this.cams.forEach(c => c.offUntil = -1);
-    this.drones.forEach(d => { d.s = d.total * (d.def.startAt || 0); });
+    this.drones.forEach(d => { d.s = d.total * (d.def.startAt || 0); d.offUntil = -1; d.drop = 0; d.vy = 0; });
   }
+
+  /** 해킹 대상 목록 (빛을 내는 감시 카메라 + 드론). 한 번 만들고 계속 같은 객체를 씀 */
+  targets() {
+    if (this._targets) return this._targets;
+    const T = [];
+    for (const c of this.spotCams) T.push({ id: c.def.name, name: c.def.name, kind: 'cctv', label: '감시 카메라', group: c.g, dev: c, radius: 0.3, center: () => c.def.pos });
+    for (const d of this.drones) T.push({ id: d.def.name, name: d.def.name, kind: 'drone', label: '순찰 드론', group: d.g, dev: d, radius: 0.55, center: () => d.g.position });
+    return (this._targets = T);
+  }
+  droneOn(d, worldTime) { return worldTime >= d.offUntil && d.drop === 0; }
 
   isOn(cam, worldTime) { return cam.def.kind !== 'spot' || worldTime >= cam.offUntil; }
 
@@ -62,6 +73,17 @@ export class Devices {
       c.view.lookAt(tmp.copy(c.view.position).add(c.dir));
     }
     for (const d of this.drones) {
+      // 꺼짐: 탐조등이 꺼지고 바닥으로 떨어짐(중력) → 다시 켜지면 원래 높이로 떠오른 뒤 순찰 재개
+      const off = worldTime < d.offUntil, floorDrop = d.def.y - 0.45;
+      d.eye.visible = !off && d.drop === 0;
+      if (off) { d.vy -= 9.8 * worldDt; d.drop = Math.min(floorDrop, d.drop - d.vy * worldDt); if (d.drop >= floorDrop) d.vy = 0; }
+      else if (d.drop > 0) { d.vy = 0; d.drop = Math.max(0, d.drop - 1.6 * worldDt); }
+      if (off || d.drop > 0) {
+        d.g.position.set(d.pos.x, d.pos.y - d.drop, d.pos.z);
+        d.g.rotation.z = Math.min(1, d.drop / floorDrop) * 0.9;   // 떨어지며 기울어짐
+        continue;
+      }
+      d.g.rotation.z = 0;
       d.s += d.def.speed * worldDt;
       d.pos.copy(this.pathPoint(d, d.s)); d.pos.y += Math.sin(worldTime * 1.7) * 0.08;      // 살짝 위아래로 떠 있음
       const ahead = this.pathPoint(d, d.s + 0.8).sub(this.pathPoint(d, d.s)); ahead.y = 0; ahead.normalize();
@@ -76,7 +98,7 @@ export class Devices {
   lights(worldTime) {
     const L = this.spotCams.map(c => ({ src: c, name: c.def.name, on: this.isOn(c, worldTime), pos: c.def.pos.clone().addScaledVector(c.dir, 0.25), dir: c.dir,
       inner: c.def.inner, outer: c.def.outer, intensity: c.def.intensity, range: 26 }));
-    for (const d of this.drones) L.push({ src: d, name: d.def.name, on: true, pos: d.pos.clone().add(new THREE.Vector3(0, -0.15, 0)), dir: d.dir,
+    for (const d of this.drones) L.push({ src: d, name: d.def.name, on: this.droneOn(d, worldTime), pos: d.pos.clone().add(new THREE.Vector3(0, -0.15, 0)), dir: d.dir,
       inner: d.def.inner, outer: d.def.outer, intensity: d.def.intensity, range: d.def.range });
     return L;
   }

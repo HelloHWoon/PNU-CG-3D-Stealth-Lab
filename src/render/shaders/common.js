@@ -29,12 +29,36 @@ float shadowTap(int i, vec3 c, bool soft) {
   if (i == 1) return soft ? pcf4(uShadow1, c) : texture(uShadow1, c);
   return soft ? pcf4(uShadow2, c) : texture(uShadow2, c);
 }
-float spotShadow(int i, vec3 wp, bool soft) {
+// 빛 i의 그림자 맵 좌표 (xy = 빛 화면 좌표 0..1, z = 깊이). 지직거림 무늬도 이 xy로 만든다
+float spotShadowUV(int i, vec3 wp, bool soft, out vec2 luv) {
   vec3 c = toShadowUV(uLVP[i], wp);
+  luv = c.xy;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 0.0;
   c.z -= uSpotBias;
   return shadowTap(i, c, soft);
 }
+float spotShadow(int i, vec3 wp, bool soft) { vec2 luv; return spotShadowUV(i, wp, soft, luv); }
+
+// ---- 감시 빛의 '지직거림' (보이는 것만 흔들고, 원뿔 경계·그림자 = 판정은 그대로) ----
+// 빛 화면 좌표(luv)의 가로줄마다 밝기를 24 Hz로 무작위로 흔들고, 가끔 줄을 점선처럼 찢고,
+// 밝은 주사선 하나가 원뿔을 훑고 지나가게 한다 → 낡은 프로젝터·스캐너 같은 디지털 노이즈.
+// 최소 밝기를 남겨 두어(0.35) 감시 범위는 항상 읽힌다.
+uniform float uTime;
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float glitchLight(int i, vec2 luv) {
+  float fi = float(i);
+  float tq = floor(uTime * 24.0);
+  float row = floor(luv.y * 70.0);
+  float g = 0.7 + 0.3 * hash12(vec2(row + fi * 131.0, tq));                       // 줄마다 밝기 흔들림
+  float tear = step(0.93, hash12(vec2(floor(luv.y * 22.0) + fi * 17.0, floor(uTime * 11.0))));   // 가끔 찢어진 띠
+  float dash = step(0.4, fract(luv.x * 26.0 + hash12(vec2(row, tq)) * 9.0));
+  g *= mix(1.0, 0.35 + 0.65 * dash, tear);
+  g *= 0.88 + 0.12 * hash12(vec2(fi * 7.0 + 3.0, tq));                              // 빔 전체 미세 떨림
+  float sweep = fract(uTime * 0.45 + fi * 0.37);                                    // 훑고 지나가는 주사선
+  g += 0.7 * exp(-abs(luv.y - sweep) * 90.0);
+  return g;
+}
+
 // 스포트라이트 원뿔: 빛→점 방향과 빛의 축이 이루는 각의 cos을 안쪽/바깥쪽 cos과 비교
 float coneOf(int i, vec3 p, out vec3 L, out float dist) {
   L = uLPos[i] - p; dist = length(L); L /= dist;

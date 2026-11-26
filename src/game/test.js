@@ -1,85 +1,97 @@
-// [MINE] 시험 한 판의 규칙과 상태: 시간 규칙, 발각(노출도), 조준·상호작용, 레이저 출구, 통과.
+// [MINE] 시험 한 판의 규칙과 상태: 시간 규칙, 발각(노출도), 해킹 모드, 상호작용, 레이저 출구, 통과.
 // 렌더링·입력 연결은 main.js, 화면 표시는 ui/hud.js. 여기는 '무엇이 일어나는가'만.
 //
-// 지금 규칙은 시제품 1차 그대로(본 구조 이전 단계):
-//  · 움직인 만큼 세상 시간이 흐름 / 카메라 화면을 보는 동안 시간 정지
-//  · E로 감시 카메라 조준 → 그 카메라 화면, Q 끄기, Tab 다음 카메라 / 단말기 E → 레이저 해제
-// 다음 단계에서 '항상 흐름 + Tab 해킹 모드 + 해킹 시스템'으로 바뀐다(설계 기록 123번, 요구사항 5-6~5-9).
+// 규칙 (설계 기록 123·125번, 요구사항 5-6~5-9, 결정 D1·D2·D5·D7):
+//  · 세상 시간은 항상 흐름. Tab = 해킹 모드: 세상 시간 0.2배, 플레이어는 이동 불가(시점만), 벽은 테두리만
+//  · 해킹 모드에서 조준한 대상(감시 카메라·드론)에 [E] → 해킹 '강제 종료'(데이터 구동, hack/defs.js)
+//  · 대상은 벽 너머에서도 보이지만 해킹은 직접 보이고 15 m 안일 때만
+//  · 단말기 [E](1인칭) → 출구 레이저 해제 → 출구 복도로 나가면 통과
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { exposure } from '../stealth/detect.js';
+import { HackSystem } from '../hack/system.js';
+import { HACK_ORDER } from '../hack/defs.js';
+import { updateTargets } from '../hack/targeting.js';
 
 export class TestRun {
-  constructor({ room, devices, player, clock, scene, staticMesh, mk, lasers }) {
+  constructor({ room, devices, player, clock, scene, staticMesh, lasers }) {
     Object.assign(this, { room, devices, player, clock, scene, staticMesh, lasers });
-    this.mode = 'fp';            // 'fp' 1인칭 | 'cam' 카메라 화면 | 'clear' 통과
+    this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'clear' 통과
     this.started = false;
-    this.camIdx = 0;
     this.laserOn = true;
     this.expo = 0; this.expoAmt = 0; this.expoWho = -1;
     this.alarm = 0;
     this.detections = 0;
     this.clearTime = 0;
-    this.target = null;          // 조준 중인 상호작용 대상
+    this.target = null;          // 1인칭: 단말기 / 해킹 모드: 고른 대상
+    this.hackMix = 0;            // 해킹 모드 화면 전환 0..1 (실제 시간)
+    this.burst = 0;              // 전환 순간 글리치
+    this.wave = 0;               // 진입 파동 반지름 (m)
+    this.hack = new HackSystem();
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
-    this.ray = new THREE.Raycaster();
   }
 
   colliders() { return this.laserOn ? [...this.room.colliders, this.room.laserGate] : this.room.colliders; }
+  targets() { return this.devices.targets(); }
 
   start() { if (this.started) return; this.started = true; this.reset(true); this.events.push({ type: 'start' }); }
   reset(full) {
     const s = this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch);
     this.mode = 'fp'; this.laserOn = true; this.expo = 0;
-    this.clock.reset(); this.devices.reset();
+    this.clock.reset(); this.devices.reset(); this.hack.reset();
     if (full) { this.detections = 0; this.clock.real = 0; }
     this.events.push({ type: 'reset' });
   }
   say(text) { this.events.push({ type: 'msg', text }); }
 
   // ---- 입력에서 부르는 동작 ----
-  interact() {
-    if (this.mode === 'cam') { this.mode = 'fp'; return; }
-    if (this.mode !== 'fp' || !this.target) return;
-    if (this.target.type === 'cam') { this.mode = 'cam'; this.camIdx = this.target.idx; this.say(`${this.devices.cams[this.target.idx].def.name} 해킹 — 이 카메라로 봅니다`); }
-    else if (this.target.type === 'terminal' && this.laserOn) { this.laserOn = false; this.say(`${this.room.terminal.name} 해킹 — 출구 레이저 해제`); }
+  toggleHack() {
+    if (!this.started || this.mode === 'clear') return;
+    this.mode = this.mode === 'hack' ? 'fp' : 'hack';
+    this.burst = 1;
+    if (this.mode === 'hack') this.wave = 0;
   }
-  nextCam() { if (this.mode === 'cam') this.camIdx = (this.camIdx + 1) % this.devices.cams.length; }
-  disableCam() {
-    if (this.mode !== 'cam') return;
-    const c = this.devices.cams[this.camIdx];
-    if (c.def.kind !== 'spot') { this.say(`${c.def.name}은 보기 전용 카메라라 끌 수 없습니다`); return; }
-    const t = CONFIG.hack.camOffTime;
-    c.offUntil = this.clock.world + t; this.say(`${c.def.name} 꺼짐 (${t}초 — 움직이는 동안만 흐름)`);
+  /** E: 1인칭이면 단말기, 해킹 모드면 고른 대상에 목록 첫 해킹 */
+  interact() {
+    if (this.mode === 'hack') { this.applyHack(HACK_ORDER[0]); return; }
+    if (this.mode === 'fp' && this.target?.type === 'terminal' && this.laserOn) { this.laserOn = false; this.say(`${this.room.terminal.name} — 출구 레이저 해제`); }
+  }
+  /** 숫자 키 n → 해킹 목록 n번째 (지금은 하나뿐) */
+  applyHackIndex(n) { if (this.mode === 'hack' && HACK_ORDER[n]) this.applyHack(HACK_ORDER[n]); }
+  applyHack(id) {
+    const t = this.target; if (!t || this.mode !== 'hack') return;
+    const r = this.hack.apply(id, t, { world: this.clock.world, room: this.room.id });
+    if (r.ok) { this.say(`${t.name} — ${r.stats ? `${r.stats.duration}초 강제 종료` : '해킹'}`); this.burst = Math.max(this.burst, 0.6); }
+    else this.say(`${t.name}: ${r.reason}`);
   }
 
-  // ---- 조준: 화면 가운데 광선이 가장 먼저 맞힌 것이 카메라 몸체거나, 단말기 근처 표면이면 대상 ----
-  aimTarget(fpCam) {
-    this.ray.setFromCamera({ x: 0, y: 0 }, fpCam); this.ray.far = CONFIG.hack.aimRange;
-    const hits = this.ray.intersectObjects([this.staticMesh, ...this.devices.cams.map(c => c.body)], false);
-    const h = hits[0]; if (!h) return null;
-    if (h.object.userData.hack) return h.object.userData.hack;
+  // ---- 1인칭 조준: 단말기 (화면 가운데 광선이 단말기 근처 표면에 닿으면) ----
+  aimTerminal(fpCam) {
     const T = this.room.terminal;
-    if (h.point.distanceTo(T.pos) < 0.75 && h.distance < T.range) return { type: 'terminal' };
-    return null;
+    const eye = fpCam.getWorldPosition(new THREE.Vector3()), dir = fpCam.getWorldDirection(new THREE.Vector3());
+    const to = T.pos.clone().sub(eye), dist = to.length();
+    if (dist > CONFIG.hack.terminalRange) return null;
+    return dir.dot(to.divideScalar(dist)) > Math.cos(THREE.MathUtils.degToRad(14)) ? { type: 'terminal' } : null;
   }
 
   /** 한 프레임. dt = 실제 시간. 반환: 이번 프레임의 감시 빛 목록(렌더에 그대로 넘김) */
   update(dt, fpCam) {
     const P = this.player;
-    P.canMove = this.mode === 'fp' && this.started;
-    P.canLook = this.mode === 'fp';
+    P.canMove = this.mode === 'fp' && this.started;    // 결정 D5: 해킹 모드에서는 이동 불가
+    P.canLook = this.mode !== 'clear';                  // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기)
     P.update(dt);
 
-    // 시간 규칙 (시제품): 걷기 = 100 %, 멈추면 3 %, 카메라 화면 = 0, 시작 전·통과 후 = 100 %
-    const T = CONFIG.time;
-    const target = this.mode === 'cam' ? 0
-      : (this.mode === 'clear' || !this.started) ? 1
-      : Math.min(1, T.stillScale + Math.min(1, P.moved) * (1 - T.stillScale) + P.lookKick * T.lookKick);
-    const wdt = this.clock.tick(dt, target);
+    // 시간 규칙: 평소 1배, 해킹 모드 0.2배 (멈춰 있어도 세상은 흐름)
+    const wdt = this.clock.tick(dt, this.mode === 'hack' ? CONFIG.time.hackScale : 1);
+    const H = CONFIG.hack;
+    this.hackMix += ((this.mode === 'hack' ? 1 : 0) - this.hackMix) * Math.min(1, dt / H.enterTime * 2.5);
+    if (Math.abs(this.hackMix - (this.mode === 'hack' ? 1 : 0)) < 0.002) this.hackMix = this.mode === 'hack' ? 1 : 0;
+    this.burst = Math.max(0, this.burst - dt * 2.5);
+    this.wave = this.mode === 'hack' ? this.wave + H.waveSpeed * dt : 0;
 
     this.devices.update(this.clock.world, wdt);
+    this.hack.update(wdt);
     this.lasers.forEach(l => l.visible = this.laserOn);
     this.scene.updateMatrixWorld();
 
@@ -98,7 +110,11 @@ export class TestRun {
       if (!this.laserOn && P.pos.z < this.room.exitZ && this.mode === 'fp') { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
     }
     this.alarm = Math.max(0, this.alarm - dt * 1.2);
-    this.target = this.mode === 'fp' ? this.aimTarget(fpCam) : null;
+
+    // 조준: 해킹 모드는 감시 장치, 1인칭은 단말기
+    const T = this.targets();
+    if (this.mode === 'hack') this.target = updateTargets(T, fpCam, this.room.colliders);
+    else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' ? this.aimTerminal(fpCam) : null; }
     return lights;
   }
 }
