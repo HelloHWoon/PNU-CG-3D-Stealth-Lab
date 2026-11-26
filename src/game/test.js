@@ -22,6 +22,7 @@ export class TestRun {
     Object.assign(this, { room, devices, player, clock, scene, staticMesh, lasers });
     this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'dead' 발각 연출 중 | 'over' 게임 오버 화면 | 'clear' 통과
     this.death = null;           // 발각 연출 (game/death.js)
+    this.safe = false;           // 광과민성 보호 (옵션)
     this.started = false;
     this.laserOn = true;
     this.expo = 0; this.expoAmt = 0; this.expoWho = -1;   // expo = 장치 게이지 중 최댓값(자동 시험·요약용)
@@ -41,7 +42,12 @@ export class TestRun {
   colliders() { return this.laserOn ? [...this.room.colliders, this.room.laserGate] : this.room.colliders; }
   targets() { return this.devices.targets(); }
 
-  start() { if (this.started) return; this.started = true; this.reset(true); this.events.push({ type: 'start' }); }
+  /** 새 게임·이어하기: saved = 저장된 진행(이어하기) 또는 null(새 게임). 이미 하던 판이 있어도 처음부터 */
+  start(saved = null) {
+    this.started = true; this.reset(true);
+    if (saved) this.detections = saved.detections ?? 0;
+    this.events.push({ type: 'start' });
+  }
   reset(full) {
     const s = this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch);
@@ -55,6 +61,9 @@ export class TestRun {
   // ---- 입력에서 부르는 동작 ----
   toggleHack() {
     if (!this.started || this.mode === 'clear' || this.mode === 'dead' || this.mode === 'over') return;
+    // 광과민성 보호: Tab 연타로 화면 전체가 1초에 여러 번 밝아졌다 어두워지지 않게 전환 사이 0.35초 (전환 2번 = 번쩍임 1번 → 초당 1.4번 이하)
+    if (this.safe && this.clock.real - (this.lastToggle ?? -9) < 0.35) return;
+    this.lastToggle = this.clock.real;
     this.mode = this.mode === 'hack' ? 'fp' : 'hack';
     this.burst = 1;
     if (this.mode === 'hack') this.wave = 0;

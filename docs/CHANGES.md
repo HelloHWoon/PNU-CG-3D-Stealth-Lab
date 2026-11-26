@@ -27,3 +27,5 @@
 | 해킹 모드에서 느려지는 몸 | 없음 | 걷기·앉기·점프·중력 적분에 세상 시간 배율(0.1)을 곱함(시점 회전만 실제 시간) | `player/controls.js`, `game/test.js` | (물리 근사·시간) |
 | 발각 연출(카메라만) | `Quaternion.setFromAxisAngle`, `Euler` | 발견한 장치 쪽으로 시선 끌기(ease-out), 피벗 회전으로 쓰러짐(넘어지는 막대 θ'' = 3g/2L·sinθ 수치 적분, 튕김), 넘어질 방향 광선–상자 검사, 매끄러운 잡음 흔들림(충격값²), 몸·그림자도 같은 회전 | `game/death.js`, `player/robot.js` | W08 회전·피벗 변환 |
 | 발각 화면 효과 | `ShaderMaterial.defines` | 합성 셰이더 세 번째 판(DEATH): 가는 선 지직거림(줄별 밀기·밝기, 몰림·굴러가는 띠)·빨강 물들임·브라운관식 전원 차단 | `shaders/composite.js`, `pipeline.js` | 후처리 |
+| 메뉴·옵션·저장 | 없음 | 새 게임·이어하기·옵션, Esc 일시 정지(마우스 잠금 상태로 판단), 그래픽 품질 묶음(하/중/상 → 해상도·MSAA·AO·부피광), 마우스 감도, localStorage 저장 | `settings.js`, `ui/menu.js`, `main.js` | (UI) |
+| 광과민성 보호 | 없음 | WCAG 2.3.1 기준으로 넓은 면적의 초당 3번 넘는 밝기 변화를 줄임: 발각 선(동시 12 %, 밝기 ±7 %), 해킹 전환(띠 깜빡임 → 전체 크로스페이드), 전환 글리치 끔, Tab 0.35초 간격, UI 깜빡임 끔 | `shaders/composite.js`, `game/test.js`, `style.css` | 후처리·접근성 |

@@ -17,7 +17,8 @@ uniform float uCCTV, uAlarm, uNoiseT, uTimeScale, uExposure;
 uniform float uHack;      // 해킹 모드 정도 0..1
 uniform float uBurst;     // 전환 순간의 강한 글리치 1→0
 uniform float uTime;      // 실제 시간 (글리치 움직임은 세상 시간과 무관하게)
-uniform float uDRed, uDTear, uDOff;   // 발각 연출: 붉게 물듦, 찢김·블록 깨짐, 전원 차단 (0..1)
+uniform float uDRed, uDTear, uDOff;   // 발각 연출: 붉게 물듦, 선 지직거림, 전원 차단 (0..1)
+uniform float uSafe;      // 광과민성 보호 0/1: 넓은 면적이 초당 3번 넘게 밝기가 바뀌는 효과를 줄임 (WCAG 2.3.1)
 // [REF] ACES 근사식: Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve" (2016). 계수 그대로 사용
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -68,7 +69,8 @@ vec3 deathView(vec2 uv, vec2 fc) {
   float roll = fract(uTime * 0.45), dy = abs(uv.y - roll); dy = min(dy, 1.0 - dy);
   float inRoll = 1.0 - smoothstep(0.02, 0.07, dy);                      // 굴러가는 띠 안
   float cluster = smoothstep(0.55, 1.0, hash(vec2(floor(uv.y * 14.0), tq2)));   // 선이 몰리는 큰 띠
-  float p = uDTear * (0.04 + 0.35 * cluster + 0.5 * inRoll);
+  // 보호 켬: 동시에 바뀌는 줄을 12 %로 묶음(어느 시야 10° 범위에서도 25 % 미만), 몰림·굴러가는 띠 없음
+  float p = uDTear * mix(0.04 + 0.35 * cluster + 0.5 * inRoll, 0.12, uSafe);
   float r = hash(vec2(row, tq)), sel = step(1.0 - p, r);
   float shift = (hash(vec2(row, tq + 7.0)) - 0.5) * (0.025 + 0.06 * inRoll) * uDTear;
   vec2 u = uv + vec2(shift * sel, 0.0);
@@ -81,8 +83,11 @@ vec3 deathView(vec2 uv, vec2 fc) {
   c = mix(c, vec3(l * 0.92, l * 0.015, l * 0.012), min(1.0, uDRed * 1.12));   // 남은 흰빛 10 %만 있어도 감마 뒤 분홍이 됨 → 끝에는 완전히
   // 고른 줄: 절반은 어둡게, 절반은 밝게 (같은 빨강 계열)
   float lit = hash(vec2(row, tq + 3.0));
-  c = mix(c, lit > 0.5 ? c * 0.3 : min(c * 1.5 + vec3(0.12, 0.015, 0.01), 1.0), sel * 0.85);
-  c *= 1.0 - 0.18 * inRoll * uDTear;                                     // 굴러가는 띠는 살짝 어둡게
+  // 보호 켬: 밝기 변화를 ±7 %로 (번쩍임 기준은 10 % 이상) — 선은 '옆으로 밀림'으로만 보임
+  vec3 strong = lit > 0.5 ? c * 0.3 : min(c * 1.5 + vec3(0.12, 0.015, 0.01), 1.0);
+  vec3 mild = c * (lit > 0.5 ? 0.93 : 1.07);
+  c = mix(c, mix(strong, mild, uSafe), sel * 0.85);
+  c *= 1.0 - 0.18 * inRoll * uDTear * (1.0 - uSafe);                    // 굴러가는 띠는 살짝 어둡게
   c += (hash(fc + fract(uTime) * 57.0) - 0.5) * 0.1 * uDTear;
   float band = abs(uv.y - 0.5) * 2.0;
   c *= step(band, hh);
@@ -110,7 +115,7 @@ void main() {
     float band = floor(uv.y / bandH);
     float r = hash(vec2(band, tq));
     float sel = smoothstep(0.80 - 0.5 * B, 1.0, r);
-    vec2 huv = uv + vec2((hash(vec2(band, tq + 7.0)) - 0.5) * 0.08 * sel * (0.5 + B), 0.0);
+    vec2 huv = uv + vec2((hash(vec2(band, tq + 7.0)) - 0.5) * 0.08 * sel * (0.5 + B) * (1.0 - 0.6 * uSafe), 0.0);
     // 가로 번짐은 일부 줄(약 30 %)에만, 길이는 대부분 짧고 가끔 길게
     float rr = hash(vec2(floor(uv.y * 270.0), floor(uTime * 9.0)));
     float streak = rr > 0.7 - 0.3 * B ? (0.004 + 0.06 * pow(hash(vec2(floor(uv.y * 270.0), 5.0 + floor(uTime * 9.0))), 4.0)) * (1.0 + 2.0 * B) : 0.0;
@@ -124,7 +129,8 @@ void main() {
     hc += (hash(fc + fract(uTime) * 91.0) - 0.5) * 0.035;                        // 잡음
     hc *= 0.35 + 0.65 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.45); // 비네트
     // 전환: 화면이 위에서부터가 아니라 띠 단위로 깜빡이며 바뀜. 다 바뀐 뒤에는 일반 화면을 계산하지 않음
-    float m = clamp((H - 0.6 * r) / 0.4, 0.0, 1.0);
+    // 광과민성 보호 켬: 띠마다 앞뒤로 깜빡이지 않고 화면 전체가 한 번에 부드럽게 바뀜 (띠의 r이 초당 14번 바뀌어 흰 화면 ↔ 어두운 화면이 오가므로)
+    float m = mix(clamp((H - 0.6 * r) / 0.4, 0.0, 1.0), H, uSafe);
     col = m >= 1.0 ? hc : mix(normalView(uv), hc, m);
   }
 #endif

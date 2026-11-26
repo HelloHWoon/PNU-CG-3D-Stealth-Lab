@@ -14,7 +14,7 @@ export class Hud {
     this.flashT = 0;
     this.panel = new HackPanel();
     this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
-    this.el = Object.fromEntries(['start', 'clear', 'over', 'msg', 'prompt', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
+    this.el = Object.fromEntries(['clear', 'over', 'msg', 'prompt', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
       .map(k => [k, $(k)]));
   }
   flash(text) { this.el.msg.textContent = text; this.el.msg.style.opacity = 1; this.flashT = 2.2; }
@@ -24,7 +24,6 @@ export class Hud {
     // 규칙 쪽에서 쌓인 사건
     for (const ev of run.events.splice(0)) {
       if (ev.type === 'msg') this.flash(ev.text);
-      if (ev.type === 'start') setHidden(e.start, true);
       if (ev.type === 'reset') { setHidden(e.clear, true); setHidden(e.over, true); }
       if (ev.type === 'over') {
         // 게임 오버 (임시 화면 — 나중에 바꿀 예정): 누가 찾았는지 + 재시작 버튼. 버튼을 누를 수 있게 마우스 잠금을 풂

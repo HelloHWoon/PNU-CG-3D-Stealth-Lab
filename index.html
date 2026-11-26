@@ -25,15 +25,40 @@
     <div class="ov cam-only" id="camHint"></div>
     <div class="ov" id="msg"></div>
     <div class="ov" id="perf" hidden></div>
-    <div class="panel" id="start">
-      <b>AI 잠입 로봇 시험장 · TEST 01</b><br>
-      빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳. 그림자는 사각지대입니다.<br>
-      <b style="font-size:14px"><kbd>Tab</kbd> 해킹 모드: 시간이 느려지고 벽 너머가 보입니다.</b><br>
-      <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · 마우스 시점<br>
-      해킹 모드에서 감시 카메라·드론을 조준하고 <kbd>E</kbd>(또는 <kbd>1</kbd>) 강제 종료 · 단말기 앞에서 <kbd>E</kbd><br>
-      <kbd>R</kbd> 처음부터 · <kbd>F3</kbd> 성능 · <kbd>O</kbd> AO · <kbd>V</kbd> 부피광<br>
-      <span class="dim">목표: 단말기 T-1에서 출구 레이저를 끄고 뒷벽 출구로 나가기</span><br>
-      <span class="dim">클릭해서 시작 (키보드·마우스가 있는 PC 브라우저)</span>
+    <!-- 메뉴 (임시 디자인 — 나중에 바꿀 예정): 시작할 때와 Esc로 멈췄을 때 -->
+    <div class="menu" id="menu">
+      <div class="mtitle"><b>AI 잠입 로봇 시험장</b><span id="menuSub">TEST 01</span></div>
+      <div class="mbtns">
+        <button type="button" data-act="new">새 게임</button>
+        <button type="button" data-act="continue">이어하기</button>
+        <button type="button" data-act="options">옵션</button>
+      </div>
+      <div class="mnote" id="menuNote"></div>
+      <div class="mhelp">
+        빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳 · 그림자는 사각지대<br>
+        <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 메뉴<br>
+        <span class="dim">목표: 단말기 T-1에서 출구 레이저를 끄고 뒷벽 출구로 나가기</span>
+      </div>
+    </div>
+    <div class="menu" id="options" hidden>
+      <div class="mtitle"><b>옵션</b></div>
+      <div class="opt">
+        <div class="olab">그래픽 품질</div>
+        <div class="seg" id="optQuality">
+          <button type="button" data-q="low">하</button><button type="button" data-q="mid">중</button><button type="button" data-q="high">상</button>
+        </div>
+        <div class="odesc" id="optQualityDesc"></div>
+      </div>
+      <div class="opt">
+        <div class="olab">광과민성 보호</div>
+        <label class="tog"><input type="checkbox" id="optSafe"><span id="optSafeLab"></span></label>
+        <div class="odesc">켜면 빠르게 깜빡이는 효과(발각 연출의 선 지직거림, 해킹 모드 전환의 띠 깜빡임 등)를 줄입니다. 빛에 민감하시면 켜 두세요.</div>
+      </div>
+      <div class="opt">
+        <div class="olab">마우스 감도 <span id="optMouseVal"></span></div>
+        <input type="range" id="optMouse">
+      </div>
+      <div class="mbtns"><button type="button" data-act="back">돌아가기</button></div>
     </div>
     <div class="panel" id="clear" hidden></div>
     <div class="panel" id="over" hidden></div>

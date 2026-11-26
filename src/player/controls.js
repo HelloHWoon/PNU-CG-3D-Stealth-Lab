@@ -25,6 +25,7 @@ export class Player {
     this.canMove = true; this.canLook = true;
     this.moved = 0;                   // 이번 프레임 이동 속도 / 걷기 속도
     this.lookScale = 1;               // 확대 중에는 마우스 감도를 시야각에 맞춰 줄임
+    this.sens = 1;                    // 옵션: 마우스 감도 배율
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
@@ -35,7 +36,7 @@ export class Player {
     addEventListener('blur', () => this.keys.clear());
     addEventListener('mousemove', (e) => {
       if (!this.locked || !this.canLook) return;
-      const k = CONFIG.player.mouse * this.lookScale;
+      const k = CONFIG.player.mouse * this.lookScale * this.sens;   // sens = 옵션의 마우스 감도 배율
       this.yaw -= e.movementX * k;
       this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * k, -1.3, 1.3);
     });

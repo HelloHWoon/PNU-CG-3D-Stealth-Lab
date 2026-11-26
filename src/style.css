@@ -36,7 +36,6 @@ body.cam #perf { top: 52px; }
 .panel b { font-size: 20px; letter-spacing: .06em; }
 .panel kbd { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.08); padding: 0 5px; border-radius: 3px; }
 .panel .dim { color: var(--ink-dim); font-size: 12.5px; }
-#start { cursor: pointer; pointer-events: auto; }
 #clear span { color: var(--ink-dim); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { #msg { transition: none; } }
 
@@ -142,3 +141,29 @@ body.dead-late .ov:not(#msg) { display: none !important; }
 #over button { margin: 14px 0 6px; font: 700 15px var(--font); letter-spacing: .1em; padding: 8px 28px; background: #d3121b; color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
 #over button:hover, #over button:focus-visible { background: #ff3a2f; outline: 2px solid #fff; outline-offset: 2px; }
 #over .dim { color: #b9908a; }
+
+/* 메뉴·옵션 (임시 디자인 — 나중에 바꿀 예정) */
+.menu { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(240, 240, 238, .86); backdrop-filter: blur(3px); pointer-events: auto; padding: 16px; text-align: center; }
+.menu .mtitle { display: grid; gap: 2px; margin-bottom: 6px; }
+.menu .mtitle b { font-size: 26px; letter-spacing: .08em; }
+.menu .mtitle span { font-family: var(--mono); font-size: 12px; letter-spacing: .3em; color: var(--red); }
+.menu .mbtns { display: grid; gap: 8px; width: min(280px, calc(100vw - 32px)); }
+.menu button { font: 700 15px var(--font); letter-spacing: .08em; padding: 11px 16px; background: var(--ink); color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
+.menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--red); outline: 2px solid var(--ink); outline-offset: 2px; }
+.menu button:disabled { background: #b8b8b4; color: #eee; cursor: not-allowed; }
+.menu .mnote { min-height: 1.2em; font-size: 12.5px; color: var(--red); }
+.menu .mhelp { font-size: 13px; line-height: 1.9; color: var(--ink); max-width: min(560px, calc(100vw - 32px)); }
+.menu kbd { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.08); padding: 0 5px; border-radius: 3px; }
+.menu .dim { color: var(--ink-dim); font-size: 12.5px; }
+#options .opt { width: min(420px, calc(100vw - 32px)); display: grid; gap: 6px; text-align: left; padding: 12px 14px; background: rgba(255,255,255,.7); border-radius: 4px; }
+#options .olab { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; }
+#options .odesc { font-size: 12.5px; color: var(--ink-dim); line-height: 1.6; }
+#options .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#options .seg button { padding: 7px 0; background: #d8d8d4; color: var(--ink); }
+#options .seg button.on { background: var(--ink); color: #fff; }
+#options .tog { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+#options .tog input { width: 18px; height: 18px; accent-color: var(--red); }
+#options input[type=range] { width: 100%; accent-color: var(--red); }
+
+/* 광과민성 보호: 화면 요소의 깜빡임도 끔 */
+body.safe .gauge.hot .gb i, body.safe #thacks .hks.in .hk { animation: none; }

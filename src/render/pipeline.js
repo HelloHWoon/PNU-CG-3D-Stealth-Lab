@@ -88,7 +88,7 @@ export class Pipeline {
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
       uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure },
       tHack: { value: null }, uHack: { value: 0 }, uBurst: { value: 0 }, uTime: { value: 0 },
-      uDRed: { value: 0 }, uDTear: { value: 0 }, uDOff: { value: 0 } });
+      uDRed: { value: 0 }, uDTear: { value: 0 }, uDOff: { value: 0 }, uSafe: { value: 0 } });
     // 합성은 셰이더 두 개: 일반 화면용과 해킹 모드용(#define HACK). 한 셰이더 안 if로 나누면 ANGLE(D3D)이 텍스처 읽기가 든
     // 분기를 펼쳐 양쪽을 모두 실행해서, 일반 화면에서도 합성이 1.3 → 4.3 ms로 늘었음(11/26 실측). 균일 변수는 공유
     this.compHackMat = fs(compositeFrag, this.compMat.uniforms); this.compHackMat.defines = { HACK: 1 };
@@ -231,7 +231,7 @@ export class Pipeline {
     const cu = this.compMat.uniforms;
     cu.tHDR.value = this.hdrRT.texture; cu.tVol.value = this.volRT.texture; cu.uVolTexel.value.set(1 / this.vw, 1 / this.vh); cu.uRes.value.set(this.w, this.h);
     cu.uCCTV.value = view.cctv ? 1 : 0; cu.uAlarm.value = view.alarm; cu.uNoiseT.value = (performance.now() % 10000) * 0.001; cu.uTimeScale.value = view.timeScale;
-    cu.tHack.value = this.hackRT.texture; cu.uHack.value = hack; cu.uBurst.value = view.burst || 0; cu.uTime.value = tNow;
+    cu.tHack.value = this.hackRT.texture; cu.uHack.value = hack; cu.uBurst.value = this.safe ? 0 : view.burst || 0; cu.uSafe.value = this.safe ? 1 : 0; cu.uTime.value = tNow;   // 광과민성 보호: 전환 글리치 끔
     const dth = view.death;
     if (dth) { cu.uDRed.value = dth.red; cu.uDTear.value = dth.tear; cu.uDOff.value = dth.off; }
     t.begin('합성');

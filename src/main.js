@@ -14,6 +14,8 @@ import { TestRun } from './game/test.js';
 import { Hud } from './ui/hud.js';
 import { Bench } from './debug/bench.js';
 import { exposure } from './stealth/detect.js';
+import { loadSettings, saveSettings, applySettings, loadProgress, saveProgress } from './settings.js';
+import { Menu } from './ui/menu.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -57,7 +59,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 // ---------------- 입력 ----------------
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
-  if (e.repeat || !run.started) return;
+  if (e.repeat || !run.started || menu.visible) return;   // 메뉴가 열려 있으면 게임 키 무시
   if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
   if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
   if (e.code === 'KeyE') run.interact();
@@ -75,13 +77,32 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') o.volSteps = next(CYCLE.volSteps, o.volSteps);
   if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
-const begin = () => { if (run.mode === 'over') return; run.start(); player.lock(); };
 const restart = () => { run.restart(); player.lock(); };
 document.getElementById('over').addEventListener('click', (e) => { if (e.target.closest('button')) restart(); });
-renderer.domElement.addEventListener('click', begin);
+// 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
+renderer.domElement.addEventListener('click', () => { if (run.started && !menu.visible && run.mode !== 'over') player.lock(); });
+
+// ---------------- 메뉴·옵션·저장 ----------------
+// 새 게임 / 이어하기(저장된 진행) / 옵션. 게임 중 Esc(마우스 잠금 풀림) → 일시 정지 메뉴, 이어하기 = 돌아가기
+const settings = loadSettings();
+let paused = false, savedDet = -1;
+const save = () => { savedDet = run.detections; saveProgress({ room: 0, detections: run.detections }); };   // 지금은 시험실 하나(TEST 01)
+const playFrom = (saved) => { run.start(saved); save(); menu.close(); paused = false; player.lock(); };
+const menu = new Menu({
+  settings,
+  onNew: () => playFrom(null),
+  onContinue: () => playFrom(loadProgress()),
+  onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
+  onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run }); },
+});
+document.addEventListener('pointerlockchange', () => {
+  if (player.locked) { if (paused || menu.visible) { menu.close(); paused = false; } return; }
+  // 잠금이 풀림: 게임 중이면 일시 정지 (게임 오버 화면은 일부러 푼 것이라 제외)
+  if (run.started && !['over', 'dead'].includes(run.mode)) { paused = true; menu.open({ paused: true }); }
+});
+document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).'); });
 addEventListener('mousedown', (e) => { if (e.button === 0 && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
 addEventListener('wheel', (e) => { if (run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
-hud.el.start.addEventListener('click', begin);
 
 // ---------------- 크기·루프 ----------------
 function resize() {
@@ -90,6 +111,8 @@ function resize() {
   for (const c of [fpCam, ...devices.cams.map(c => c.view)]) { c.aspect = w / h; c.updateProjectionMatrix(); }
 }
 addEventListener('resize', resize); resize();
+applySettings(settings, { pipe, player, run });
+menu.open({ paused: false, hasSave: !!loadProgress() });
 run.reset(true);
 // 셰이더 미리 준비: 해킹 모드 패스·합성 분기를 시작 화면에서 한 번 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지)
 pipe.setLights(devices.lights(0));
@@ -100,7 +123,10 @@ let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;   // 음수 dt 방지(첫 rAF 시각이 앞설 수 있음)
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  step(dt);
+  if (!paused) {
+    step(dt);
+    if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
+  }
   bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
   hud.update(dt, run, lastLights, perfOn ? perfText() : null, fpCam);
   requestAnimationFrame(frame);
@@ -131,7 +157,7 @@ requestAnimationFrame(frame);
 // 자동 시험용 손잡이 (헤드리스 브라우저에서 규칙 확인)
 window.__sim = {
   run, player, devices, clock, pipe, keys: player.keys,
-  start: () => run.start(),
+  start: () => { run.start(); menu.close(); },
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },
