@@ -62,4 +62,67 @@ export const TEST01 = {
   ],
 };
 
-export const ROOMS = [TEST01];
+
+// ---- 새 시험실을 숫자 몇 개로 만드는 도우미 ----
+/** 방 껍데기: 바닥·천장·좌우·앞벽 + 뒷벽(−z)에 문(x0..x1, 높이 2.5) + 문 뒤 2 m 출구 복도. 안쪽 x ∈ [−xh, xh], z ∈ [−zh, zh] */
+function makeShell(xh, zh, [x0, x1], H = 4.6) {
+  const lw = x0 + xh + 0.5, rw = xh + 0.5 - x1, cx = (x0 + x1) / 2, hw = (x1 - x0) / 2;
+  return [
+    [[0, -0.25, -1.25], [xh + 0.5, 0.25, zh + 1.25], MAT.ROOM],                       // 바닥 (출구 복도까지)
+    [[0, H + 0.25, 0], [xh + 0.5, 0.25, zh + 0.5], MAT.ROOM],                          // 천장
+    [[-xh - 0.25, H / 2, 0], [0.25, H / 2 + 0.25, zh + 0.5], MAT.ROOM],                // 왼쪽 벽
+    [[xh + 0.25, H / 2, 0], [0.25, H / 2 + 0.25, zh + 0.5], MAT.ROOM],                 // 오른쪽 벽
+    [[0, H / 2, zh + 0.25], [xh + 0.5, H / 2 + 0.25, 0.25], MAT.ROOM],                 // 앞벽
+    [[-xh - 0.5 + lw / 2, H / 2, -zh - 0.25], [lw / 2, H / 2 + 0.25, 0.25], MAT.ROOM], // 뒷벽 (문 왼쪽)
+    [[x1 + rw / 2, H / 2, -zh - 0.25], [rw / 2, H / 2 + 0.25, 0.25], MAT.ROOM],        // 뒷벽 (문 오른쪽)
+    [[cx, (2.5 + H) / 2, -zh - 0.25], [hw, (H - 2.5) / 2, 0.25], MAT.ROOM],            // 문 위 상인방
+    [[cx, 1.5, -zh - 2.75], [hw + 0.5, 1.5, 0.25], MAT.ROOM],                          // 출구 복도 끝
+    [[x0 - 0.25, 1.5, -zh - 1.5], [0.25, 1.5, 1.0], MAT.ROOM],
+    [[x1 + 0.25, 1.5, -zh - 1.5], [0.25, 1.5, 1.0], MAT.ROOM],
+    [[cx, 2.75, -zh - 1.5], [hw + 0.5, 0.25, 1.0], MAT.ROOM],
+  ];
+}
+/** 레이저 문: 문틀 기둥 2개 + 판정용 값 */
+const laserDoor = (zh, [x0, x1]) => ({
+  props: [[[x0 - 0.12, 1.3, -zh + 0.15], [0.12, 1.3, 0.15], MAT.BLACK, 0.01], [[x1 + 0.12, 1.3, -zh + 0.15], [0.12, 1.3, 0.15], MAT.BLACK, 0.01]],
+  door: { x0, x1, z: -zh + 0.15, h: 2.5, laserY: [0.45, 1.05, 1.65] }, exitZ: -zh - 0.45,
+});
+/** 단말기 (+z를 봄): 몸체·화면 틀(소품) + 화면(그리기만) + 상호작용 위치. zc = 몸체 중심 z */
+const terminalAt = (name, x, zc) => ({
+  props: [[[x, 0.55, zc], [0.32, 0.55, 0.22], MAT.BLACK, 0.02], [[x, 1.22, zc + 0.14], [0.3, 0.16, 0.03], MAT.BLACK, 0.01]],
+  decals: [[[x, 1.22, zc + 0.174], [0.25, 0.12, 0.004], MAT.CYAN]],
+  terminal: { name, pos: [x, 1.0, zc + 0.2], range: 2.6 },
+});
+/** 위 조각들을 합쳐 시험실 하나로 */
+function makeRoom({ xh, zh, door, props, terminal, ...rest }) {
+  const D = laserDoor(zh, door), T = terminal;
+  return { ...rest, bounds: { x: [-xh, xh], z: [-zh, zh] }, shell: makeShell(xh, zh, door),
+    props: [...props, ...D.props, ...T.props], decals: T.decals, terminal: T.terminal, door: D.door, exitZ: D.exitZ };
+}
+const W = MAT.WHITE;
+
+// 메뉴 화면 전용 방 (11/27 본인: CCTV 1대 + 드론 1대). 플레이하지 않고 메뉴 뒤 연출(menu/cinematic.js)만 찍는다
+//  · 컷 1: 앞쪽에서 상자 무리·기둥 쪽으로 천천히 이동 / 컷 2: CAM-M1 시점 / 컷 3: DR-M1을 가까이 따라감
+export const MENU_ROOM = makeRoom({
+  id: 'MENU', title: '메뉴', hacks: [],
+  xh: 7, zh: 6, door: [1.6, 3.4],
+  props: [
+    [[-2.6, 2.3, -1.6], [0.5, 2.3, 0.5], W, 0.03],                                                   // 기둥
+    [[1.2, 0.6, 0.6], [0.6, 0.6, 0.6], W, 0.03], [[2.3, 0.45, 1.3], [0.45, 0.45, 0.45], W, 0.03],     // 상자 무리
+    [[1.35, 1.55, 0.55], [0.35, 0.35, 0.35], W, 0.03],
+    [[-4.4, 0.6, 2.6], [1.6, 0.6, 0.15], W, 0.02],                                                    // 낮은 칸막이
+    [[4.8, 0.25, -4.1], [1.7, 0.25, 1.4], W, 0.02],                                                   // 단
+    [[-5.4, 0.5, -1.0], [0.6, 0.5, 0.6], W, 0.03],
+  ],
+  terminal: terminalAt('단말기', -5.0, -5.55),
+  start: { x: 0, z: 4.5, yaw: 0, pitch: 0 },
+  cameras: [
+    { name: 'CAM-M1', kind: 'spot', pos: [-6.75, 3.8, -5.75], aim: [0.6, 0, 0.4], sweep: 22, period: 26, inner: 12, outer: 15, intensity: 95 },
+  ],
+  drones: [
+    { name: 'DR-M1', y: 2.3, path: [[-4.2, 3.4], [4.0, 3.4], [4.4, -1.2], [0.4, -3.6], [-4.4, -3.0]],   // 기둥(−2.6, −1.6)을 피하는 고리
+      startAt: 0.15, speed: 0.9, inner: 12, outer: 16, intensity: 40, pitch: -52, range: 12 },
+  ],
+});
+
+export const ROOMS = [TEST01];   // 플레이 스테이지 (지금은 시험용 TEST 01만. 실제 스테이지 1~3은 설계 중)

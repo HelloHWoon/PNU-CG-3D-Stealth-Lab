@@ -144,27 +144,56 @@ body.dead-late .ov:not(#msg) { display: none !important; }
 #over .dim { color: #b9908a; }
 
 /* 메뉴·옵션 (임시 디자인 — 나중에 바꿀 예정) */
-.menu { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(240, 240, 238, .86); backdrop-filter: blur(3px); pointer-events: auto; padding: 16px; text-align: center; }
-.menu .mtitle { display: grid; gap: 2px; margin-bottom: 6px; }
-.menu .mtitle b { font-size: 26px; letter-spacing: .08em; }
-.menu .mtitle span { font-family: var(--mono); font-size: 12px; letter-spacing: .3em; color: var(--red); }
-.menu .mbtns { display: grid; gap: 8px; width: min(280px, calc(100vw - 32px)); }
-.menu button { font: 700 15px var(--font); letter-spacing: .08em; padding: 11px 16px; background: var(--ink); color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
-.menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--red); outline: 2px solid var(--ink); outline-offset: 2px; }
-.menu button:disabled { background: #b8b8b4; color: #eee; cursor: not-allowed; }
-.menu .mnote { min-height: 1.2em; font-size: 12.5px; color: var(--red); }
-.menu .mhelp { font-size: 13px; line-height: 1.9; color: var(--ink); max-width: min(560px, calc(100vw - 32px)); }
-.menu kbd { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.08); padding: 0 5px; border-radius: 3px; }
-.menu .dim { color: var(--ink-dim); font-size: 12.5px; }
-#options .opt { width: min(420px, calc(100vw - 32px)); display: grid; gap: 6px; text-align: left; padding: 12px 14px; background: rgba(255,255,255,.7); border-radius: 4px; }
+/* 메뉴 (11/27): 흰 가림막 없이 연출 화면 위에 왼쪽 빨간 글자. 흰 방(밝음)·해킹 화면(어두운 적갈색) 둘 다에서 읽히는 빨강 + 얇은 그림자 */
+.menu { position: fixed; inset: 0; pointer-events: none; --mred: #e3141f; }
+.menu .mside, .menu .oside { position: absolute; left: clamp(20px, 7vw, 120px); top: 50%; transform: translateY(-50%); display: grid; gap: 22px; justify-items: start; pointer-events: auto; max-width: calc(100vw - 40px); }
+.menu .mtitle { display: grid; gap: 4px; }
+.menu .mtitle b { font: 700 13px var(--mono); letter-spacing: .32em; color: var(--mred); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.menu .mtitle span { font: 600 11px var(--mono); letter-spacing: .3em; color: var(--mred); opacity: .75; min-height: 1em; }
+.menu .mbtns { display: grid; gap: 2px; justify-items: start; }
+.menu .mbtns button { position: relative; font: 800 clamp(24px, 3.2vw, 34px) var(--font); letter-spacing: .06em; padding: 4px 0 4px 22px; background: none; color: var(--mred); border: 0; cursor: pointer; text-align: left;
+  text-shadow: 0 1px 0 rgba(0,0,0,.28), 0 0 10px rgba(227,20,31,.18); transition: transform .12s, color .12s; }
+.menu .mbtns button::before { content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 3px; margin-top: -1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .12s; }
+.menu .mbtns button:hover:not(:disabled), .menu .mbtns button:focus-visible { color: #ff2a33; transform: translateX(6px); outline: none; animation: mglitch .32s steps(1) 1; }
+.menu .mbtns button:hover:not(:disabled)::before, .menu .mbtns button:focus-visible::before { transform: scaleX(1); }
+.menu .mbtns button:disabled { opacity: .32; cursor: not-allowed; }
+/* 고를 때 한 번 짧게 어긋남 (가로 2~3 px, 0.3초) */
+@keyframes mglitch { 0% { text-shadow: -3px 0 rgba(0,0,0,.35), 2px 0 rgba(255,60,60,.55); } 34% { text-shadow: 2px 0 rgba(0,0,0,.35), -2px 0 rgba(255,60,60,.55); clip-path: inset(10% 0 45% 0); } 60% { clip-path: none; text-shadow: 0 1px 0 rgba(0,0,0,.28); } 100% { } }
+.menu .mnote { min-height: 1.2em; font-size: 12.5px; font-weight: 700; color: var(--mred); text-shadow: 0 1px 2px rgba(0,0,0,.25); max-width: 420px; }
+.menu .mhelp { position: absolute; left: clamp(20px, 7vw, 120px); bottom: 22px; max-width: min(620px, calc(100vw - 40px)); font-size: 12px; line-height: 1.85; color: #eee; background: rgba(12, 6, 6, .62); padding: 8px 12px; border-left: 2px solid var(--mred); pointer-events: auto; }
+.menu kbd { font-family: var(--mono); font-size: 11.5px; background: rgba(255,255,255,.14); padding: 0 5px; border-radius: 2px; }
+.menu .dim { color: #bbb; }
+@media (max-height: 520px) { .menu .mhelp { display: none; } }
+/* 옵션: 같은 왼쪽 자리에 어두운 반투명 판 (설명 글이 많아 판이 있어야 읽힘) */
+#options .oside { background: rgba(12, 6, 6, .78); padding: 18px 18px 16px; border-left: 2px solid var(--mred); gap: 12px; max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; }
+#options .mbtns button { font-size: 20px; }
+#options .opt { width: min(420px, calc(100vw - 76px)); display: grid; gap: 6px; text-align: left; padding: 10px 12px; background: rgba(255,255,255,.06); color: #f0e6e4; }
 #options .olab { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; }
-#options .odesc { font-size: 12.5px; color: var(--ink-dim); line-height: 1.6; }
+#options .odesc { font-size: 12.5px; color: #b9aeab; line-height: 1.6; }
 #options .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-#options .seg button { padding: 7px 0; background: #d8d8d4; color: var(--ink); }
-#options .seg button.on { background: var(--ink); color: #fff; }
+#options .seg button { font: 700 14px var(--font); padding: 7px 0; background: rgba(255,255,255,.1); color: #f0e6e4; border: 0; cursor: pointer; }
+#options .seg button.on { background: var(--mred); color: #fff; }
 #options .tog { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 #options .tog input { width: 18px; height: 18px; accent-color: var(--red); }
 #options input[type=range] { width: 100%; accent-color: var(--red); }
 
 /* 광과민성 보호: 화면 요소의 깜빡임도 끔 */
 body.safe .gauge.hot .gb i, body.safe #thacks .hks.in .hk { animation: none; }
+
+/* 메인 메뉴·로딩 중에는 게임 HUD를 숨김 */
+body.inmenu .ov, body.inmenu .panel, body.nohud .ov, body.nohud .panel { display: none !important; }
+
+/* 스테이지 로딩 (11/27): 검은 화면 + 맨 아래 얇은 빨간 줄. 줄이 가끔 짧게 어긋남(글리치) */
+#loading { position: fixed; inset: 0; z-index: 50; background: #000; pointer-events: auto; cursor: none; }
+#loading .lbar { position: absolute; left: 0; right: 0; bottom: 14px; height: 2px; background: rgba(227, 20, 31, .12); animation: lshake 2.7s steps(1) infinite; }
+#loadFill { position: relative; display: block; height: 100%; width: 0; background: #e3141f; box-shadow: 0 0 6px rgba(255, 30, 40, .55); transition: width .25s ease-out; }
+/* 어긋난 조각: 줄 위아래로 잠깐 나타나는 짧은 선 두 개 (채워진 길이 기준 위치) */
+#loadFill::before, #loadFill::after { content: ''; position: absolute; height: 1px; background: #ff3a40; opacity: 0; }
+#loadFill::before { animation: lslice1 2.3s steps(1) infinite; }
+#loadFill::after { animation: lslice2 3.1s steps(1) infinite; }
+@keyframes lshake { 0%, 100% { transform: none; opacity: 1; } 41% { transform: translateX(-7px); } 42% { transform: translate(4px, -1px); opacity: .55; } 43% { transform: none; opacity: 1; } 77% { transform: translateX(3px); } 78% { transform: none; } }
+@keyframes lslice1 { 0%, 100% { opacity: 0; } 57% { opacity: .9; left: 18%; width: 16%; top: -4px; } 59% { opacity: .7; left: 63%; width: 9%; top: 3px; } 61% { opacity: 0; } }
+@keyframes lslice2 { 0%, 100% { opacity: 0; } 22% { opacity: .8; left: 4%; width: 28%; top: 4px; } 23% { opacity: 0; } 70% { opacity: .6; left: 72%; width: 20%; top: -3px; } 72% { opacity: 0; } }
+/* 광과민성 보호: 글리치 없음 (메뉴 글자 어긋남도) */
+body.safe #loading .lbar, body.safe #loadFill::before, body.safe #loadFill::after, body.safe .menu .mbtns button { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { #loading .lbar, #loadFill::before, #loadFill::after, .menu .mbtns button { animation: none !important; } }

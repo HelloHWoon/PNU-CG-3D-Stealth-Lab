@@ -1,11 +1,13 @@
 // [MINE] 진입점: 렌더러·장면·파이프라인을 만들고, 입력을 규칙(game/test.js)에 넘기고, 매 프레임 갱신 → 렌더 → HUD.
+// 화면 상태(screen): 'loading' 스테이지 로딩 화면 / 'menu' 메인 메뉴(뒤에서 메뉴 방 연출) / 'game' 플레이 (11/27)
+//  스테이지 = 방 하나: 바꿀 때 이전 방의 메시·장치·레이저를 장면에서 빼고 해제 → 새 방을 만들고 → 해킹 모드 장면·감시 범위 지도를 다시 만듦
 import './style.css';
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { Clock } from './time.js';
 import { Pipeline, LAYER } from './render/pipeline.js';
 import { MAT } from './render/mat.js';
-import { ROOMS } from './level/rooms.js';
+import { ROOMS, MENU_ROOM } from './level/rooms.js';
 import { buildRoom, withMat } from './level/build.js';
 import { Devices } from './stealth/devices.js';
 import { Player } from './player/controls.js';
@@ -17,6 +19,8 @@ import { exposure, lightSees, segmentHitsBox } from './stealth/detect.js';
 import { loadSettings, saveSettings, applySettings, loadProgress, saveProgress } from './settings.js';
 import { Menu } from './ui/menu.js';
 import { HackLines } from './hack/coverage.js';
+import { MenuCinematic } from './menu/cinematic.js';
+import { Loading } from './ui/loading.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -28,16 +32,28 @@ const pipe = new Pipeline(renderer, scene);
 /** 메시 만들기: 모든 메시가 장면 재질 하나를 공유하고, 재질 차이는 정점 속성 aMat */
 const mk = (geo, mat, layer = LAYER.WORLD) => { const m = new THREE.Mesh(withMat(geo, mat), pipe.worldMat); m.layers.set(layer); return m; };
 
-// ---------------- 시험실 ----------------
-const room = buildRoom(ROOMS[0]);
-const staticMesh = new THREE.Mesh(room.geometry, pipe.worldMat);
-scene.add(staticMesh);
-const devices = new Devices(scene, room, mk);
-const D = room.door;
-const lasers = D.laserY.map(y => {
-  const m = mk(new THREE.BoxGeometry(D.x1 - D.x0, 0.018, 0.018), MAT.RED_GLOW);
-  m.position.set((D.x0 + D.x1) / 2, y, D.z); scene.add(m); return m;
-});
+// ---------------- 스테이지(방) ----------------
+let room, staticMesh, devices, lasers, stageDef = null;
+/** 방 데이터 → 장면에 메시·장치·레이저. 이전 방은 장면에서 빼고 지오메트리 해제 (재질은 공유라 그대로) */
+function buildStage(def) {
+  if (staticMesh) {
+    scene.remove(staticMesh); staticMesh.geometry.dispose();
+    devices.dispose(scene);
+    for (const l of lasers) { scene.remove(l); l.geometry.dispose(); }
+  }
+  stageDef = def;
+  room = buildRoom(def);
+  staticMesh = new THREE.Mesh(room.geometry, pipe.worldMat);
+  scene.add(staticMesh);
+  devices = new Devices(scene, room, mk);
+  const D = room.door;
+  lasers = D.laserY.map(y => {
+    const m = mk(new THREE.BoxGeometry(D.x1 - D.x0, 0.018, 0.018), MAT.RED_GLOW);
+    m.position.set((D.x0 + D.x1) / 2, y, D.z); scene.add(m); return m;
+  });
+  for (const t of devices.targets()) { t.sel = false; t.avail = 1; }
+}
+buildStage(MENU_ROOM);
 
 // ---------------- 플레이어 ----------------
 const fpCam = new THREE.PerspectiveCamera(CONFIG.player.fov, 1, 0.05, 60);
@@ -48,9 +64,13 @@ let run;   // Player가 충돌 목록을 run에서 받으므로 아래에서 연
 const player = new Player(fpCam, renderer.domElement, () => run.colliders());
 const robot = makeRobot(scene, fpCam, mk);
 run = new TestRun({ room, devices, player, clock, scene, staticMesh, lasers });
-pipe.setHackScene(staticMesh, run.targets());   // 해킹 모드: 레벨 테두리 + 대상 강조
 const hackLines = new HackLines(); pipe.hackLines = hackLines;   // 해킹 모드: 분석한 카메라의 원뿔 모선, 분석한 드론의 순찰 경로
 const hud = new Hud();
+const loading = new Loading();
+// 메뉴 연출용 카메라: 손 장치(HAND)·로봇 몸(BODY) 레이어를 켜지 않음
+const menuCam = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
+const cine = new MenuCinematic(menuCam);
+let screen = 'loading';
 let perfOn = false;
 const bench = new Bench();
 // 성능 표시(F3) 중에만 쓰는 비교 키: 값을 바꿔 가며 GPU 시간을 재기 위함
@@ -61,7 +81,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 // ---------------- 입력 ----------------
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
-  if (e.repeat || !run.started || menu.visible) return;   // 메뉴가 열려 있으면 게임 키 무시
+  if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
   if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
   if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
   if (e.code === 'KeyE') run.interact();
@@ -82,14 +102,25 @@ addEventListener('keydown', (e) => {
 const restart = () => { run.restart(); player.lock(); };
 document.getElementById('over').addEventListener('click', (e) => { if (e.target.closest('button')) restart(); });
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
-renderer.domElement.addEventListener('click', () => { if (run.started && !menu.visible && run.mode !== 'over') player.lock(); });
+renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
 
 // ---------------- 메뉴·옵션·저장 ----------------
 // 새 게임 / 이어하기(저장된 진행) / 옵션. 게임 중 Esc(마우스 잠금 풀림) → 일시 정지 메뉴, 이어하기 = 돌아가기
 const settings = loadSettings();
 let paused = false, savedDet = -1;
 const save = () => { savedDet = run.detections; saveProgress({ room: 0, detections: run.detections }); };   // 지금은 시험실 하나(TEST 01)
-const playFrom = (saved) => { run.start(saved); save(); menu.close(); paused = false; player.lock(); };
+/** 새 게임·이어하기: 마우스 잠금을 먼저 요청(버튼 클릭 = 사용자 동작이 있을 때만 허용됨) → 로딩 화면 → 스테이지 → 시작 */
+async function playFrom(saved) {
+  if (screen === 'loading') return;
+  player.lock(); menu.close(); paused = false;
+  await loadStage(ROOMS[saved?.room ?? 0]);
+  run.start(saved); save();
+  robot.body.visible = true;
+  document.body.classList.remove('inmenu');
+  screen = 'game';
+  // 로딩 중에 Esc 등으로 잠금이 풀렸거나 브라우저가 막았으면: 일시 정지 메뉴에서 '이어하기'로 시작
+  if (!player.locked) { paused = true; menu.open({ paused: true, note: '이어하기를 누르면 시작합니다' }); }
+}
 const menu = new Menu({
   settings,
   onNew: () => playFrom(null),
@@ -98,43 +129,84 @@ const menu = new Menu({
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run }); },
 });
 document.addEventListener('pointerlockchange', () => {
+  if (screen !== 'game') return;   // 로딩·메인 메뉴에서는 잠금 변화로 메뉴를 여닫지 않음 (시작 직후 처리는 playFrom)
   if (player.locked) { if (paused || menu.visible) { menu.close(); paused = false; } return; }
   // 잠금이 풀림: 게임 중이면 일시 정지 (게임 오버 화면은 일부러 푼 것이라 제외)
   if (run.started && !['over', 'dead'].includes(run.mode)) { paused = true; menu.open({ paused: true }); }
 });
 document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).'); });
-addEventListener('mousedown', (e) => { if (e.button === 0 && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
-addEventListener('wheel', (e) => { if (run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
+addEventListener('mousedown', (e) => { if (e.button === 0 && screen === 'game' && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
+addEventListener('wheel', (e) => { if (screen === 'game' && run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
 
 // ---------------- 크기·루프 ----------------
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h); pipe.resize(w, h);
-  for (const c of [fpCam, ...devices.cams.map(c => c.view)]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+  for (const c of [fpCam, menuCam, ...devices.cams.map(c => c.view)]) { c.aspect = w / h; c.updateProjectionMatrix(); }
 }
 addEventListener('resize', resize); resize();
 applySettings(settings, { pipe, player, run });
-menu.open({ paused: false, hasSave: !!loadProgress() });
-run.reset(true);
-// 셰이더 미리 준비: 해킹 모드 패스·합성 분기를 시작 화면에서 한 번 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지)
-pipe.setLights(devices.lights(0));
-// 감시 범위 지도: 감시 카메라마다 회전 전체 범위를 위에서 본 텍스처로 한 번 만들어 둠 (해킹 모드에서 분석한 카메라만 표시)
-pipe.buildCoverageMap(staticMesh, devices.spotCams.map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: 26 })));
-hackLines.update(devices.lights(0), { cones: [true, true, true], paths: [true, true, true] }, run.colliders());   // 선 셰이더도 미리 컴파일되게
-pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 감시 범위 패스도
-hackLines.update([], { cones: [], paths: [] }, []);
-pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
+
+// ---------------- 스테이지 로딩 ----------------
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+/**
+ * 로딩 화면을 띄우고 방을 바꿈. 무거운 일(방 메시 합치기, 감시 범위 지도 25방향 × 카메라 수)을 단계로 나눠
+ * 사이사이 한 프레임씩 양보 → 진행 줄이 실제로 움직임. 너무 빨리 끝나도 minTime 동안은 보여 줌(화면이 번쩍 바뀌지 않게)
+ * extra: 로딩 화면을 내리기 전에 할 일 (첫 실행의 셰이더 미리 컴파일)
+ */
+async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
+  const t0 = performance.now();
+  screen = 'loading'; loading.show(); loading.set(0.04, true);
+  await nextFrame(); await nextFrame();
+  buildStage(def); loading.set(0.35); await nextFrame();
+  run.setStage({ room, devices, staticMesh, lasers });
+  pipe.setHackScene(staticMesh, devices.targets());   // 해킹 모드: 레벨 테두리 + 대상 강조
+  pipe.setLights(devices.lights(0));
+  resize();
+  loading.set(0.5); await nextFrame();
+  // 감시 범위 지도: 감시 카메라마다 회전 전체 범위를 위에서 본 텍스처로 한 번 만들어 둠 (해킹 모드에서 분석한 카메라만 표시)
+  pipe.buildCoverageMap(staticMesh, devices.spotCams.map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: 26 })));
+  loading.set(0.8); await nextFrame();
+  if (extra) { extra(); loading.set(0.9); await nextFrame(); }
+  while (performance.now() - t0 < minTime * 1000) { loading.set(0.9 + 0.1 * (performance.now() - t0) / (minTime * 1000)); await nextFrame(); }
+  loading.set(1); await nextFrame(); await nextFrame();
+  loading.hide();
+}
+/** 셰이더 미리 준비: 해킹 모드 패스·감시 범위·선·발각 합성 분기를 한 번씩 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지) */
+function warmShaders() {
+  hackLines.update(devices.lights(0), { cones: [true, true, true], paths: [true, true, true] }, run.colliders());   // 선 셰이더도 미리 컴파일되게
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 감시 범위 패스도
+  hackLines.update([], { cones: [], paths: [] }, []);
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
+  pipe.render(menuCam, { cctv: true, hatchOwn: 0, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: menuCam.position });   // 감시 카메라 시점(메뉴 컷 2)도
+}
+/** 메인 메뉴: 메뉴 방 연출 + 왼쪽 빨간 글자 메뉴. 메뉴 방 장치는 '분석됨'으로 둬 해킹 화면에 감시 범위·순찰 경로가 보이게 */
+async function enterMainMenu({ warm = false } = {}) {
+  await loadStage(MENU_ROOM, { minTime: warm ? 1.2 : 0.9, extra: warm ? warmShaders : null });
+  run.started = false; run.reset(true);
+  for (const t of devices.targets()) t.dev.analyzed = true;
+  robot.body.visible = false;   // 감시 카메라 시점(컷 2)에 로봇 몸이 보이지 않게
+  cine.reset(0);
+  document.body.classList.add('inmenu');
+  screen = 'menu';
+  menu.open({ paused: false, hasSave: !!loadProgress() });
+}
+enterMainMenu({ warm: true });
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;   // 음수 dt 방지(첫 rAF 시각이 앞설 수 있음)
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  if (!paused) {
+  if (screen === 'menu') stepMenu(dt);
+  else if (screen === 'game' && !paused) {
     step(dt);
     if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
   }
-  bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
-  hud.update(dt, run, lastLights, perfOn ? perfText() : null, fpCam);
+  if (screen === 'game') {
+    bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
+    hud.update(dt, run, lastLights, perfOn ? perfText() : null, fpCam);
+    document.body.classList.remove('nohud');
+  }
   requestAnimationFrame(frame);
 }
 let lastLights = [];
@@ -157,6 +229,24 @@ function step(dt) {
   pipe.render(fpCam, { covMask, cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
     hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null });
 }
+/** 메인 메뉴 연출 한 프레임: 규칙(발각·조작)은 돌리지 않고 장치만 움직이며, 연출이 고른 카메라로 그림 */
+function stepMenu(dt) {
+  const v = cine.update(dt, devices, room.bounds ?? stageDef.bounds);
+  const wdt = clock.tick(dt, v.timeScale);
+  devices.update(clock.world, wdt);
+  scene.updateMatrixWorld();
+  lastLights = devices.lights(clock.world);
+  // 컷 2(감시 카메라 자기 시점): 빛의 원뿔을 꼭짓점에서 보면 화면 가운데 '평평한 빨간 원'으로만 보여(원뿔 축 = 시선) 어색함
+  //  → 이 컷에서만 자기 빛을 화면에서 끔. 자기 감시 범위는 해킹 화면의 빗금·원뿔 모선으로 보임 (연출 전용, 판정·게임과 무관)
+  if (v.cctv && lastLights[0]) lastLights[0] = { ...lastLights[0], intensity: 0 };
+  pipe.setLights(lastLights);
+  const cov = v.hack > 0 ? run.coverageInfo(lastLights) : null;
+  if (cov) hackLines.update(lastLights, cov, room.colliders);
+  pipe.render(v.cam, { covMask: cov ? cov.hatch : null, cctv: v.cctv, hatchOwn: v.hatchOwn, alarm: 0, timeScale: clock.scale,
+    hack: v.hack, burst: v.burst, wave: v.wave, origin: v.origin, death: null });
+  lastView = v;
+}
+let lastView = null;
 function perfText() {
   const o = pipe.opts, now = performance.now();
   return `${fps.toFixed(0)} fps · 화면 ${pipe.screenW}×${pipe.screenH} · 3D ${pipe.w}×${pipe.h} · SSAO ${pipe.hw}×${pipe.hh} · 부피광 ${pipe.vw}×${pipe.vh}\n${pipe.timer.text(fps)}\n`
@@ -166,8 +256,11 @@ requestAnimationFrame(frame);
 
 // 자동 시험용 손잡이 (헤드리스 브라우저에서 규칙 확인)
 window.__sim = {
-  run, player, devices, clock, pipe, keys: player.keys,
-  start: () => { run.start(); menu.close(); },
+  run, player, clock, pipe, cine, menuCam, keys: player.keys,
+  get devices() { return devices; }, get room() { return room; }, get screen() { return screen; }, get view() { return lastView; },
+  /** 새 게임과 같은 흐름(로딩 → TEST 01). 헤드리스에서는 마우스 잠금이 안 되므로 일시 정지 메뉴를 닫고 바로 진행 */
+  start: async () => { await playFrom(null); paused = false; menu.close(); },
+  loadStage, enterMainMenu,
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },

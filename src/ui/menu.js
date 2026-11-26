@@ -1,4 +1,4 @@
-// [MINE] 메뉴(새 게임·이어하기·옵션)와 옵션 화면. 디자인은 임시 — 나중에 바꿀 예정(11/26 본인).
+// [MINE] 메뉴(새 게임·이어하기·옵션)와 옵션 화면. 11/27: 흰 가림막 → 메뉴 방 연출 위 왼쪽 빨간 글자 메뉴(본인 요청).
 //  · 처음 켤 때: 새 게임 / 이어하기(저장된 진행이 있을 때만) / 옵션
 //  · Esc로 멈췄을 때(마우스 잠금이 풀림): 이어하기 = 하던 판으로 돌아가기
 // 동작은 main.js가 넘겨 주는 함수(on*)로 — 여기는 화면과 옵션 값만 다룬다.
@@ -47,7 +47,7 @@ export class Menu {
     cont.disabled = !paused && !hasSave;
     cont.title = cont.disabled ? '저장된 진행이 없습니다' : '';
     this.menu.querySelector('[data-act="new"]').textContent = paused ? '처음부터 새 게임' : '새 게임';
-    $('menuSub').textContent = paused ? '일시 정지' : 'TEST 01';
+    $('menuSub').textContent = paused ? '일시 정지' : '';
     this.note(note);
     this.showMain();
   }

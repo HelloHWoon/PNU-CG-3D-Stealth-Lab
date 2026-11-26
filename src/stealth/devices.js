@@ -40,6 +40,13 @@ export class Devices {
     this.reset();
   }
 
+  /** 방을 바꿀 때: 장면에서 빼고 지오메트리 해제 (재질은 장면 공유 재질이라 그대로) */
+  dispose(scene) {
+    for (const o of [...this.cams.map(c => c.g), ...this.drones.map(d => d.g)]) {
+      scene.remove(o); o.traverse(m => m.geometry?.dispose());
+    }
+  }
+
   reset() {
     this.cams.forEach(c => c.offUntil = -1);
     this.drones.forEach(d => { d.s = d.total * (d.def.startAt || 0); d.offUntil = -1; d.drop = 0; d.vy = 0; });

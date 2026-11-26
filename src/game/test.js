@@ -46,6 +46,12 @@ export class TestRun {
     const cam = (L) => !!(L.src.analyzed && L.on && !L.src.def.path), drone = (L) => !!(L.src.analyzed && L.src.def.path);
     return { hatch: lights.map(cam), cones: lights.map(cam), paths: lights.map(drone) };
   }
+  /** 다른 방으로 바꿈 (스테이지 로드). 진행 기록(발각 횟수 등)은 그대로 */
+  setStage({ room, devices, staticMesh, lasers }) {
+    Object.assign(this, { room, devices, staticMesh, lasers });
+    this.mode = 'fp'; this.target = null; this.hackMix = 0; this.expoBy = []; this.death = null; this.laserOn = true;
+    this.hack.reset();
+  }
   colliders() { return this.laserOn ? [...this.room.colliders, this.room.laserGate] : this.room.colliders; }
   targets() { return this.devices.targets(); }
 

@@ -25,15 +25,17 @@
     <div class="ov cam-only" id="camHint"></div>
     <div class="ov" id="msg"></div>
     <div class="ov" id="perf" hidden></div>
-    <!-- 메뉴 (임시 디자인 — 나중에 바꿀 예정): 시작할 때와 Esc로 멈췄을 때 -->
-    <div class="menu" id="menu">
-      <div class="mtitle"><b>AI 잠입 로봇 시험장</b><span id="menuSub">TEST 01</span></div>
-      <div class="mbtns">
-        <button type="button" data-act="new">새 게임</button>
-        <button type="button" data-act="continue">이어하기</button>
-        <button type="button" data-act="options">옵션</button>
+    <!-- 메인 메뉴 (11/27): 뒤에서 메뉴 방 연출이 돌고, 왼쪽에 빨간 글자 메뉴. Esc로 멈췄을 때도 같은 메뉴(일시 정지) -->
+    <div class="menu" id="menu" hidden>
+      <div class="mside">
+        <div class="mtitle"><b>AI 잠입 로봇 시험장</b><span id="menuSub"></span></div>
+        <div class="mbtns">
+          <button type="button" data-act="new">새 게임</button>
+          <button type="button" data-act="continue">이어하기</button>
+          <button type="button" data-act="options">옵션</button>
+        </div>
+        <div class="mnote" id="menuNote"></div>
       </div>
-      <div class="mnote" id="menuNote"></div>
       <div class="mhelp">
         빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳 · 그림자는 사각지대<br>
         <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 메뉴<br>
@@ -41,6 +43,7 @@
       </div>
     </div>
     <div class="menu" id="options" hidden>
+      <div class="oside">
       <div class="mtitle"><b>옵션</b></div>
       <div class="opt">
         <div class="olab">그래픽 품질</div>
@@ -59,9 +62,12 @@
         <input type="range" id="optMouse">
       </div>
       <div class="mbtns"><button type="button" data-act="back">돌아가기</button></div>
+      </div>
     </div>
     <div class="panel" id="clear" hidden></div>
     <div class="panel" id="over" hidden></div>
+    <!-- 스테이지 로딩 화면 (11/27): 검은 화면 + 맨 아래 얇은 빨간 진행 줄. 처음 켤 때부터 보이게 hidden 없이 둠 -->
+    <div id="loading"><div class="lbar"><i id="loadFill"></i></div></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

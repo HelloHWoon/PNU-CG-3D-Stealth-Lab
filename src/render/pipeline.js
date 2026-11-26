@@ -42,6 +42,10 @@ export class Pipeline {
     // 감시 빛의 그림자 맵과 그 시점 카메라 (원근 투영)
     this.lightCams = Array.from({ length: MAX_LIGHTS }, () => { const c = new THREE.PerspectiveCamera(45, 1, S.spotNear, S.spotFar); c.layers.enable(LAYER.BODY); return c; });
     this.shadowRTs = Array.from({ length: MAX_LIGHTS }, () => depthTarget(S.spotSize));
+    // 빛이 MAX_LIGHTS보다 적은 방(메뉴 방 = 2개)에서는 남는 그림자 맵이 한 번도 그려지지 않아, GPU에 '비교용 깊이 텍스처'로 만들어지지 않은 채
+    // 셰이더의 sampler2DShadow에 묶임 → 'texture format과 sampler type 불일치' 오류. 시작할 때 모두 한 번 지워서 미리 만들어 둠 (11/27)
+    for (const rt of this.shadowRTs) { renderer.setRenderTarget(rt); renderer.clear(); }
+    renderer.setRenderTarget(null);
     this.lightOn = new Array(MAX_LIGHTS).fill(false);
     // 천장 확산광: 방 전체를 덮는 정사영 그림자 맵
     this.keyDir = new THREE.Vector3(-0.35, 1.0, 0.45).normalize();
