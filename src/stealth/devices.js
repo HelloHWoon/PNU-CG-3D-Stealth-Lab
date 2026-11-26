@@ -49,7 +49,7 @@ export class Devices {
   targets() {
     if (this._targets) return this._targets;
     const T = [];
-    for (const c of this.spotCams) T.push({ id: c.def.name, name: c.def.name, kind: 'cctv', label: '감시 카메라', group: c.g, dev: c, radius: 0.3, center: () => c.def.pos });
+    for (const c of this.spotCams) T.push({ id: c.def.name, name: c.def.name, kind: 'cctv', label: '감시 카메라', group: c.g, dev: c, radius: 0.26, center: () => c.def.pos });
     for (const d of this.drones) T.push({ id: d.def.name, name: d.def.name, kind: 'drone', label: '순찰 드론', group: d.g, dev: d, radius: 0.55, center: () => d.g.position });
     return (this._targets = T);
   }

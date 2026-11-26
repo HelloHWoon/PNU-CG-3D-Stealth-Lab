@@ -51,8 +51,8 @@ export const TEST01 = {
   exitZ: -7.45,                                         // 이보다 −z로 가면 통과
   // 감시 카메라. kind 'spot' = 빛을 내는 감시 카메라(빛 = 감시 범위), 'view' = 보기만 하는 카메라
   cameras: [
-    { name: 'CAM-01', kind: 'spot', pos: [-8.75, 3.7, 2.4], aim: [-3.5, 0, -1.5], sweep: 26, period: 9, inner: 14, outer: 18, intensity: 95 },
-    { name: 'CAM-02', kind: 'spot', pos: [2.6, 3.95, -6.75], aim: [-0.6, 0, 0.6], sweep: 18, period: 11, inner: 17, outer: 21, intensity: 95 },
+    { name: 'CAM-01', kind: 'spot', pos: [-8.75, 3.7, 2.4], aim: [-3.5, 0, -1.5], sweep: 26, period: 9, inner: 10, outer: 13, intensity: 95 },
+    { name: 'CAM-02', kind: 'spot', pos: [2.6, 3.95, -6.75], aim: [-0.6, 0, 0.6], sweep: 18, period: 11, inner: 12, outer: 15, intensity: 95 },
     { name: 'CAM-03', kind: 'view', pos: [8.55, 4.45, 6.75], aim: [-2.4, -0.5, -1.8] },
   ],
   // 순찰 드론: 경유점(x, z)을 높이 y에서 일정 속도로 돈다. 아래 앞쪽을 비추는 탐조등 = 감시 범위

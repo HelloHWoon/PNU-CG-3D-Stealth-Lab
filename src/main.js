@@ -76,6 +76,7 @@ addEventListener('keydown', (e) => {
 const begin = () => { run.start(); player.lock(); };
 renderer.domElement.addEventListener('click', begin);
 addEventListener('mousedown', (e) => { if (e.button === 0 && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
+addEventListener('wheel', (e) => { if (run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
 hud.el.start.addEventListener('click', begin);
 
 // ---------------- 크기·루프 ----------------

@@ -28,6 +28,7 @@ export class TestRun {
     this.burst = 0;              // 전환 순간 글리치
     this.wave = 0;               // 진입 파동 반지름 (m)
     this.hack = new HackSystem();
+    this.hackSel = 0;            // 해킹 창에서 고른 줄 (HACK_ORDER 번호). 휠로 바꾸고 E·클릭으로 실행
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
   }
 
@@ -52,13 +53,15 @@ export class TestRun {
     this.burst = 1;
     if (this.mode === 'hack') this.wave = 0;
   }
-  /** E: 1인칭이면 단말기, 해킹 모드면 고른 대상에 목록 첫 해킹 */
+  /** E·클릭: 1인칭이면 단말기, 해킹 모드면 고른 대상에 해킹 창에서 고른 해킹 */
   interact() {
-    if (this.mode === 'hack') { this.applyHack(HACK_ORDER[0]); return; }
+    if (this.mode === 'hack') { this.applyHack(HACK_ORDER[this.hackSel]); return; }
     if (this.mode === 'fp' && this.target?.type === 'terminal' && this.laserOn) { this.laserOn = false; this.say(`${this.room.terminal.name} — 출구 레이저 해제`); }
   }
-  /** 숫자 키 n → 해킹 목록 n번째 (지금은 하나뿐) */
-  applyHackIndex(n) { if (this.mode === 'hack' && HACK_ORDER[n]) this.applyHack(HACK_ORDER[n]); }
+  /** 숫자 키 n → 해킹 목록 n번째를 고르고 바로 실행 (지금은 하나뿐) */
+  applyHackIndex(n) { if (this.mode === 'hack' && HACK_ORDER[n]) { this.hackSel = n; this.applyHack(HACK_ORDER[n]); } }
+  /** 휠: 해킹 창에서 고른 줄을 위아래로 (끝에서 반대쪽 끝으로) */
+  selectHack(step) { if (this.mode !== 'hack' || !this.target) return; const n = HACK_ORDER.length; this.hackSel = ((this.hackSel + step) % n + n) % n; }
   applyHack(id) {
     const t = this.target; if (!t || this.mode !== 'hack') return;
     const r = this.hack.apply(id, t, { world: this.clock.world, room: this.room.id });

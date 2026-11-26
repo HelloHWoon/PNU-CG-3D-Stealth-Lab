@@ -81,11 +81,10 @@ void main() {
     if (cone <= 0.0) continue;
     vec2 luv;
     float vis = cone * spotShadowUV(i, vW + n * uNormalOffset, true, luv);
-    float gl = glitchLight(i, luv);
-    float e = uLInt[i] * vis * gl * max(dot(n, L), 0.0) / (d * d);   // 받은 빛 (지직거림 포함)
+    float e = uLInt[i] * vis * max(dot(n, L), 0.0) / (d * d);   // 받은 빛
     spots += RED * e;
     // 물들이는 정도는 받은 빛의 양이 아니라 '감시 범위 안인가'(원뿔 × 그림자)로: 멀리 있는 카메라도 범위 전체가 진한 빨강
-    redAmt = max(redAmt, vis * min(gl, 1.0));
+    redAmt = max(redAmt, vis);
     if (i != uHatchOwn) covered = max(covered, vis);
   }
   redAmt = clamp(redAmt, 0.0, 1.0);

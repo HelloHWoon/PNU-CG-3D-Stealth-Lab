@@ -29,7 +29,7 @@ float shadowTap(int i, vec3 c, bool soft) {
   if (i == 1) return soft ? pcf4(uShadow1, c) : texture(uShadow1, c);
   return soft ? pcf4(uShadow2, c) : texture(uShadow2, c);
 }
-// 빛 i의 그림자 맵 좌표 (xy = 빛 화면 좌표 0..1, z = 깊이). 지직거림 무늬도 이 xy로 만든다
+// 빛 i의 그림자 맵 좌표 (xy = 빛 화면 좌표 0..1, z = 깊이)
 float spotShadowUV(int i, vec3 wp, bool soft, out vec2 luv) {
   vec3 c = toShadowUV(uLVP[i], wp);
   luv = c.xy;
@@ -39,30 +39,8 @@ float spotShadowUV(int i, vec3 wp, bool soft, out vec2 luv) {
 }
 float spotShadow(int i, vec3 wp, bool soft) { vec2 luv; return spotShadowUV(i, wp, soft, luv); }
 
-// ---- 감시 빛의 '지직거림' (보이는 것만 흔들고, 원뿔 경계·그림자 = 판정은 그대로) ----
-// 1차(11/26 18시): 줄마다 24 Hz 무작위 밝기 ±15 % + 상시 7 % 찢어진 띠 → 본인 "눈이 아플 정도로 심함".
-// 2차(지금): 평소에는 거의 고요하게, 가끔 짧게 튀는 '사건'으로 디지털 느낌을 낸다.
-//  · 줄 밝기: 초당 6번 바뀌되 이웃 값 사이를 부드럽게 보간, 폭 ±4 %
-//  · 찢어진 띠: 빛마다 약 2.5초에 한 번, 0.12초 동안만
-//  · 훑고 지나가는 주사선: 약하게
+// 감시 빛의 '지직거림'은 11/26에 2단계로 줄였다가 본인 요청으로 없앰(설계 기록 127~129번): 빨간 빛만 남김.
 uniform float uTime;
-float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float glitchLight(int i, vec2 luv) {
-  float fi = float(i);
-  float row = floor(luv.y * 60.0);
-  float t = uTime * 6.0, t0 = floor(t), f = smoothstep(0.0, 1.0, fract(t));
-  float n = mix(hash12(vec2(row + fi * 131.0, t0)), hash12(vec2(row + fi * 131.0, t0 + 1.0)), f);
-  float g = 0.96 + 0.08 * n;
-  if (fract(uTime * 0.4 + fi * 0.31) < 0.05) {                                    // 글리치 사건
-    float tq = floor(uTime * 20.0);
-    float tear = step(0.7, hash12(vec2(floor(luv.y * 18.0) + fi * 17.0, tq)));
-    float dash = step(0.35, fract(luv.x * 20.0 + hash12(vec2(row, tq)) * 9.0));
-    g *= mix(1.0, 0.55 + 0.45 * dash, tear);
-  }
-  float sweep = fract(uTime * 0.3 + fi * 0.37);
-  g += 0.25 * exp(-abs(luv.y - sweep) * 70.0);
-  return g;
-}
 
 // 스포트라이트 원뿔: 빛→점 방향과 빛의 축이 이루는 각의 cos을 안쪽/바깥쪽 cos과 비교
 float coneOf(int i, vec3 p, out vec3 L, out float dist) {

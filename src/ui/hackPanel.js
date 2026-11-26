@@ -1,22 +1,28 @@
-// [MINE] 해킹 모드 대상 정보 창: 고른 대상을 화면에 투영해 둘레에 모서리 틀을 씌우고, 옆에 정보와 적용할 해킹 목록을 띄운다.
+// [MINE] 해킹 모드 대상 UI: 고른 대상을 화면에 투영해 둘레에 모서리 틀을 씌우고,
+//   틀 왼쪽에 대상 정보 창, 오른쪽에 해킹 선택 창을 띄운다 (11/26 본인 요청: 사이버펑크 2077처럼 양옆 배치, 단 정보 = 왼쪽 / 해킹 = 오른쪽).
+//   참고작에서는 '배치'만 가져옴 — 해킹 이름·아이콘·용량 막대 모양·글자는 쓰지 않음.
 //  · 화면 위치: 대상 중심(월드) → 카메라 투영(클립) → NDC(−1..1) → CSS 픽셀  (W09 투영·뷰포트 변환)
 //  · 틀 크기: 대상 반지름이 화면에서 차지하는 픽셀 = r / (거리 · tan(시야각/2)) · (화면 높이/2)
-//  · 대상이 바뀌면 틀이 크게 열렸다가 맞춰지고(0.12초), 창이 띠 단위로 깜빡이며 열린다(CSS 애니메이션)
+//  · 대상이 바뀌면 틀이 크게 열렸다 맞춰지고, 두 창이 틀에서 바깥쪽으로 펼쳐짐(CSS 애니메이션, 약 0.3초)
 // 해킹 목록은 hack/defs.js의 HACK_ORDER 순서 그대로 — 해킹 종류가 늘면 여기는 고칠 필요 없음.
 import * as THREE from 'three';
 import { HACKS, HACK_ORDER } from '../hack/defs.js';
 
 const v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const PW_INFO = 250, PW_HACK = 290, GAP = 54, EDGE = 16;
 
 export class HackPanel {
   constructor() {
     this.box = document.getElementById('tbox');
     this.info = document.getElementById('tinfo');
-    this.line = document.getElementById('tline');
-    this.lastId = null; this.lastHTML = '';
+    this.hacks = document.getElementById('thacks');
+    this.lineL = document.getElementById('tline');
+    this.lineR = document.getElementById('tline2');
+    this.els = [this.box, this.info, this.hacks, this.lineL, this.lineR];
+    this.lastId = null; this.lastInfo = ''; this.lastHacks = '';
   }
-  hide() { this.box.hidden = this.info.hidden = this.line.hidden = true; this.lastId = null; }
+  hide() { for (const el of this.els) el.hidden = true; this.lastId = null; }
 
   update(run, cam) {
     const t = run.mode === 'hack' ? run.target : null;
@@ -30,35 +36,53 @@ export class HackPanel {
 
     // 대상이 바뀌면 열림 애니메이션 다시
     if (t.id !== this.lastId) {
-      for (const el of [this.box, this.info, this.line]) { el.classList.remove('open'); void el.offsetWidth; el.classList.add('open'); }
-      this.lastId = t.id;
+      for (const el of this.els) { el.classList.remove('open'); void el.offsetWidth; el.classList.add('open'); }
+      this.lastId = t.id; this.lastInfo = this.lastHacks = ''; this.fresh = true;
     }
-    this.box.hidden = this.info.hidden = this.line.hidden = false;
+    for (const el of this.els) el.hidden = false;
     this.box.classList.toggle('dim', !t.reachable);
     Object.assign(this.box.style, { left: `${x - rpx}px`, top: `${y - rpx}px`, width: `${rpx * 2}px`, height: `${rpx * 2}px` });
 
-    // 창은 틀 오른쪽(화면 밖으로 나가면 왼쪽)
-    const pw = 300, gap = 46;
-    const right = x + rpx + gap + pw < W - 16;
-    const px = right ? x + rpx + gap : x - rpx - gap - pw;
-    const py = THREE.MathUtils.clamp(y - 60, 16, H - 220);
-    Object.assign(this.info.style, { left: `${px}px`, top: `${py}px`, width: `${pw}px` });
-    const lx0 = right ? x + rpx : x - rpx, lx1 = right ? px : px + pw;
-    Object.assign(this.line.style, { left: `${Math.min(lx0, lx1)}px`, top: `${y}px`, width: `${Math.abs(lx1 - lx0)}px` });
+    // 왼쪽 = 정보 창, 오른쪽 = 해킹 창. 화면 밖으로 나가면 가장자리에 붙임
+    const ix = THREE.MathUtils.clamp(x - rpx - GAP - PW_INFO, EDGE, W - EDGE - PW_INFO);
+    const hx = THREE.MathUtils.clamp(x + rpx + GAP, EDGE, W - EDGE - PW_HACK);
+    const top = (h) => THREE.MathUtils.clamp(y - h * 0.35, EDGE, H - EDGE - h);
+    Object.assign(this.info.style, { left: `${ix}px`, top: `${top(this.info.offsetHeight || 170)}px`, width: `${PW_INFO}px` });
+    Object.assign(this.hacks.style, { left: `${hx}px`, top: `${top(this.hacks.offsetHeight || 150)}px`, width: `${PW_HACK}px` });
+    const lx0 = ix + PW_INFO, lx1 = x - rpx, rx0 = x + rpx, rx1 = hx;
+    Object.assign(this.lineL.style, { left: `${Math.min(lx0, lx1)}px`, top: `${y}px`, width: `${Math.max(0, lx1 - lx0)}px` });
+    Object.assign(this.lineR.style, { left: `${Math.min(rx0, rx1)}px`, top: `${y}px`, width: `${Math.max(0, rx1 - rx0)}px` });
 
-    // 내용
+    // 정보 창 (왼쪽)
     const w = run.clock.world, off = t.dev.offUntil > w;
+    const remain = off ? t.dev.offUntil - w : 0;
+    const info = `<div class="cap"><span>대상 정보</span></div>`
+      + `<div class="hd"><b>${esc(t.name)}</b><span>${esc(t.label)}</span></div>`
+      + `<div class="kv"><span>상태</span><em class="${off ? 'off' : 'on'}">${off ? `꺼짐 ${remain.toFixed(1)}초` : '감시 중'}</em></div>`
+      + (off ? `<div class="meter"><i style="width:${Math.min(100, remain / 6 * 100).toFixed(0)}%"></i></div>` : '')
+      + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
+      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? '직접 보임' : esc(t.why)}</em></div>`;
+    if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
+
+    // 해킹 창 (오른쪽): 고른 줄은 채워진 띠, 쓸 수 없는 줄은 흐리게 + 이유
+    const H0 = run.hack;
     const rows = HACK_ORDER.map((id, i) => {
-      const c = run.hack.check(id, t, { world: w }), def = HACKS[id];
-      return `<div class="hk ${c.ok ? '' : 'no'}"><span class="key">${i + 1}</span><span class="nm">${esc(def.name)}</span>`
-        + `<span class="ds">${esc(def.describe(c.stats))} · 용량 ${c.stats.cost}</span>`
+      const c = H0.check(id, t, { world: w }), def = HACKS[id], sel = i === run.hackSel;
+      return `<div class="hk${c.ok ? '' : ' no'}${sel ? ' sel' : ''}" style="animation-delay:${(0.06 * i + 0.12).toFixed(2)}s">`
+        + `<span class="key">${i + 1}</span><span class="nm">${esc(def.name)}</span><span class="cost">용량 ${c.stats.cost}</span>`
+        + `<span class="ds">${esc(def.describe(c.stats))}</span>`
         + (c.ok ? '' : `<span class="why">${esc(c.reason)}</span>`) + '</div>';
     }).join('');
-    const html = `<div class="hd"><b>${esc(t.name)}</b><span>${esc(t.label)}</span></div>`
-      + `<div class="kv"><span>상태</span><em class="${off ? 'off' : 'on'}">${off ? `꺼짐 ${(t.dev.offUntil - w).toFixed(1)}초` : '감시 중'}</em></div>`
-      + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
-      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? '직접 보임' : esc(t.why)}</em></div>`
-      + `<div class="hks">${rows}</div><div class="tip">[E] 또는 숫자 키로 적용</div>`;
-    if (html !== this.lastHTML) { this.info.innerHTML = html; this.lastHTML = html; }
+    // 틀은 대상이 바뀔 때 한 번만 만들고, 줄 목록·용량 글자만 바뀔 때 고침 (줄 등장 애니메이션은 열릴 때만)
+    if (!this.hacks.firstChild || this.fresh) {
+      this.hacks.innerHTML = `<div class="cap"><span>해킹</span><span class="capn"></span></div><div class="hks in"></div>`
+        + `<div class="tip">[휠] 고르기 · [E]·클릭 실행</div>`;
+    }
+    const capn = this.hacks.querySelector('.capn'), list = this.hacks.querySelector('.hks');
+    const ct = `처리 용량 ${Math.floor(H0.capacity)} / ${H0.max}`;
+    if (capn.textContent !== ct) capn.textContent = ct;
+    if (rows !== this.lastHacks) { list.innerHTML = rows; this.lastHacks = rows; }
+    if (this.fresh) { const id = this.lastId; setTimeout(() => { if (this.lastId === id) list.classList.remove('in'); }, 700); }
+    this.fresh = false;
   }
 }

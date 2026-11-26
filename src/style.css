@@ -11,6 +11,8 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #dcdcdc; font-family: var(--font); color: var(--ink); }
 canvas { display: block; }
 .ov { position: fixed; pointer-events: none; }
+/* hidden 속성은 브라우저 기본 스타일(display: none)이라 아래 '.hack-only { display: block }' 같은 규칙에 덮인다 → 항상 이기게 */
+[hidden] { display: none !important; }
 .fp-only { } .cam-only { display: none; }
 body.cam .fp-only { display: none; } body.cam .cam-only { display: block; }
 #roomTag { left: 28px; top: 24px; font-size: 13px; font-weight: 700; letter-spacing: .18em; }
@@ -62,7 +64,7 @@ body.hack #prompt b { color: #ff6a3d; }
 body.hack #prompt .why { color: #b9908a; font-weight: 400; }
 body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }
 
-/* 해킹 대상 정보: 대상 둘레 모서리 틀 + 연결선 + 정보 창 (빠르게 열림) */
+/* 해킹 대상 UI: 대상 둘레 모서리 틀 + 왼쪽 정보 창 + 오른쪽 해킹 창 (사이버펑크 2077의 '양옆 배치'만 참고, 모양은 직접) */
 #tbox { position: fixed; }
 #tbox i { position: absolute; width: 14px; height: 14px; border: 0 solid #ff6a3d; }
 #tbox i:nth-child(1) { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
@@ -70,26 +72,51 @@ body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }
 #tbox i:nth-child(3) { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
 #tbox i:nth-child(4) { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
 #tbox.dim i { border-color: #8a4a40; }
-#tbox.open { animation: tboxIn .12s ease-out; }
+#tbox.open { animation: tboxIn .3s ease-out; }
 @keyframes tboxIn { from { transform: scale(1.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-#tline { position: fixed; height: 1px; background: linear-gradient(90deg, rgba(255,106,61,.9), rgba(255,106,61,.3)); }
-#tline.open { animation: tlineIn .14s ease-out; transform-origin: left; }
+/* 연결선: 틀에서 바깥쪽으로 자라남 */
+#tline, #tline2 { position: fixed; height: 1px; }
+#tline { background: linear-gradient(270deg, rgba(255,106,61,.9), rgba(255,106,61,.25)); transform-origin: right; }
+#tline2 { background: linear-gradient(90deg, rgba(255,106,61,.9), rgba(255,106,61,.25)); transform-origin: left; }
+#tline.open, #tline2.open { animation: tlineIn .26s ease-out; }
 @keyframes tlineIn { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-#tinfo { position: fixed; background: rgba(14, 3, 2, .82); border-left: 2px solid #ff6a3d; color: #f3e6e2; font-family: var(--mono); font-size: 13px; line-height: 1.55; padding: 10px 12px; box-sizing: border-box; }
-#tinfo.open { animation: tinfoIn .16s steps(5, end); }
-@keyframes tinfoIn { 0% { clip-path: inset(0 100% 0 0); opacity: .2; } 40% { clip-path: inset(0 40% 60% 0); opacity: .8; } 70% { clip-path: inset(30% 0 0 0); } 100% { clip-path: inset(0 0 0 0); opacity: 1; } }
-#tinfo .hd { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid rgba(255,106,61,.35); padding-bottom: 4px; margin-bottom: 6px; }
-#tinfo .hd b { font-size: 16px; letter-spacing: .08em; }
+
+/* 두 창 공통 */
+#tinfo, #thacks { position: fixed; background: rgba(14, 3, 2, .84); color: #f3e6e2; font-family: var(--mono); font-size: 13px; line-height: 1.55; padding: 8px 12px 10px; box-sizing: border-box; }
+#tinfo .cap, #thacks .cap { display: flex; justify-content: space-between; font-size: 10.5px; letter-spacing: .22em; color: #ff6a3d; border-bottom: 1px solid rgba(255,106,61,.45); padding-bottom: 3px; margin-bottom: 6px; }
+#thacks .cap .capn { letter-spacing: .06em; color: #d9c4bf; }
+/* 정보 창(왼쪽): 오른쪽 가장자리에 굵은 선 = 대상 쪽, 틀에서 왼쪽으로 펼쳐짐 */
+#tinfo { border-right: 2px solid #ff6a3d; }
+#tinfo.open { animation: infoIn .3s steps(5, end) .08s both; }
+@keyframes infoIn { from { clip-path: inset(0 0 0 100%); opacity: .3; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+#tinfo .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+#tinfo .hd b { font-size: 17px; letter-spacing: .08em; }
 #tinfo .hd span { color: #b9908a; font-size: 12px; }
 #tinfo .kv { display: flex; justify-content: space-between; gap: 12px; }
 #tinfo .kv span { color: #b9908a; }
 #tinfo .kv em { font-style: normal; text-align: right; }
 #tinfo em.on { color: #ff6a3d; } #tinfo em.off { color: #9fb7b4; }
-#tinfo .hks { margin-top: 8px; border-top: 1px solid rgba(255,106,61,.35); padding-top: 6px; display: grid; gap: 4px; }
-#tinfo .hk { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; }
-#tinfo .hk .key { grid-row: span 2; display: grid; place-items: center; height: 22px; background: #ff6a3d; color: #1a0503; font-weight: 700; }
-#tinfo .hk .nm { font-weight: 700; } #tinfo .hk .ds { color: #d9c4bf; font-size: 12px; }
-#tinfo .hk .why { grid-column: 2; color: #e08a7a; font-size: 12px; }
-#tinfo .hk.no .key { background: #5a2a24; color: #b9908a; } #tinfo .hk.no .nm { color: #b9908a; }
-#tinfo .tip { margin-top: 6px; color: #8a6a64; font-size: 11.5px; }
-@media (prefers-reduced-motion: reduce) { #tbox.open, #tline.open, #tinfo.open { animation: none; } }
+#tinfo .meter { height: 3px; background: rgba(255,255,255,.1); margin: 2px 0 4px; }
+#tinfo .meter i { display: block; height: 100%; background: #9fb7b4; }
+/* 해킹 창(오른쪽): 왼쪽 가장자리에 굵은 선 = 대상 쪽, 틀에서 오른쪽으로 펼쳐짐. 고른 줄 = 채워진 띠 */
+#thacks { border-left: 2px solid #ff6a3d; }
+#thacks.open { animation: hackIn .3s steps(5, end) .08s both; }
+@keyframes hackIn { from { clip-path: inset(0 100% 0 0); opacity: .3; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+#thacks .hks { display: grid; gap: 4px; }
+#thacks .hk { display: grid; grid-template-columns: 22px 1fr auto; column-gap: 8px; padding: 4px 6px; border: 1px solid rgba(255,106,61,.35); }
+#thacks .hks.in .hk { animation: rowIn .22s steps(3, end) both; }
+@keyframes rowIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+#thacks .hk .key { grid-row: span 2; display: grid; place-items: center; height: 22px; background: rgba(255,106,61,.25); color: #ff6a3d; font-weight: 700; }
+#thacks .hk .nm { font-weight: 700; }
+#thacks .hk .cost { color: #d9c4bf; font-size: 12px; text-align: right; }
+#thacks .hk .ds { grid-column: 2 / 4; color: #d9c4bf; font-size: 12px; }
+#thacks .hk .why { grid-column: 2 / 4; color: #e08a7a; font-size: 12px; }
+#thacks .hk.sel { background: #ff6a3d; border-color: #ff6a3d; color: #1a0503; }
+#thacks .hk.sel .key { background: #1a0503; color: #ff6a3d; }
+#thacks .hk.sel .cost, #thacks .hk.sel .ds { color: #3a0d07; }
+#thacks .hk.no { border-color: rgba(255,255,255,.12); }
+#thacks .hk.no .nm, #thacks .hk.no .key { color: #8a6a64; }
+#thacks .hk.no.sel { background: #5a2a24; border-color: #5a2a24; }
+#thacks .hk.no.sel .why, #thacks .hk.no.sel .ds, #thacks .hk.no.sel .cost { color: #e8c8c0; }
+#thacks .tip { margin-top: 7px; color: #8a6a64; font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { #tbox.open, #tline.open, #tline2.open, #tinfo.open, #thacks.open, #thacks .hks.in .hk { animation: none; } }
