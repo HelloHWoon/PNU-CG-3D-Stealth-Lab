@@ -28,7 +28,7 @@ uniform sampler2D uAO;          // 화면 공간 AO (반해상도, 흐림 처리
 uniform vec2 uRes;              // 지금 렌더 타깃 크기 (AO 좌표 계산)
 uniform vec3 uKeyDir;           // 천장 확산광 방향 (빛이 오는 쪽)
 uniform mat4 uKeyVP;
-uniform sampler2D uKeyShadow;
+uniform sampler2DShadow uKeyShadow;
 uniform float uKeyTexel;
 uniform int uHatchOwn;          // −2 = 빗금 끔, −1 = 빗금 켬(제외할 빛 없음), 0..2 = 이 빛은 빗금에서 제외(지금 보고 있는 카메라 자신)
 uniform float uAOOn;
@@ -37,9 +37,10 @@ uniform float uNormalOffset;    // 그림자 조회 전에 표면을 법선 쪽�
 float keyShadow(vec3 wp) {
   vec3 c = toShadowUV(uKeyVP, wp); c.z -= 0.0015;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) return 1.0;
-  float sum = 0.0;   // 5×5 PCF: 직사광이 아니라 천장 조명이라 그림자를 넓게 흐린다
-  for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) sum += tap(uKeyShadow, c.xy + vec2(x, y) * uKeyTexel * 1.5, c.z);
-  return sum / 25.0;
+  // 천장 조명이라 그림자를 넓게 흐림: 하드웨어 PCF 탭 3×3 (예전 직접 비교 5×5 = 25탭 → 9탭, 각 탭이 2×2를 섞어 더 부드러움)
+  float sum = 0.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) sum += texture(uKeyShadow, vec3(c.xy + vec2(x, y) * uKeyTexel * 1.8, c.z));
+  return sum / 9.0;
 }
 
 void main() {

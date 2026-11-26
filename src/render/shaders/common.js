@@ -9,26 +9,31 @@ uniform vec3 uLDir[NL];
 uniform vec2 uLCos[NL];      // (cos 안쪽, cos 바깥쪽) — 원뿔 가장자리를 부드럽게
 uniform float uLInt[NL];     // 0 = 꺼짐
 uniform mat4 uLVP[NL];       // 빛 시점의 투영 × 뷰 (그림자 맵을 만든 카메라)
-uniform sampler2D uShadow0, uShadow1, uShadow2;
+uniform sampler2DShadow uShadow0, uShadow1, uShadow2;   // 비교 샘플러: texture(s, vec3(uv, 내 깊이)) → 0(가려짐)~1(보임)
 uniform float uShadowTexel;
 uniform float uSpotBias;    // 깊이 바이어스 (config.shadow.spotBias)
+uniform float uLRange[NL];  // 빛이 닿는 최대 거리 (부피광 구간 자르기, 판정의 range와 같음)
 const vec3 RED = vec3(1.0, 0.06, 0.04);
 
 vec3 toShadowUV(mat4 vp, vec3 wp) { vec4 c = vp * vec4(wp, 1.0); return c.xyz / c.w * 0.5 + 0.5; }
-// 그림자 맵 값(빛에서 가장 가까운 표면 깊이)보다 내 깊이가 크면 가려진 것
-float tap(sampler2D s, vec2 uv, float z) { return z <= texture(s, uv).r ? 1.0 : 0.0; }
-float pcf3(sampler2D s, vec3 c) {
-  float sum = 0.0;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) sum += tap(s, c.xy + vec2(x, y) * uShadowTexel, c.z);
-  return sum / 9.0;
+// 그림자 맵 조회: '내 깊이 ≤ 그림자 맵 깊이(빛에서 가장 가까운 표면)'면 보임.
+// 비교는 하드웨어가 하고(깊이 텍스처 비교 모드), 선형 필터를 켜 두면 이웃 2×2 텍셀 비교 결과를 쌍선형으로 섞어 준다(하드웨어 PCF).
+// 여기서는 그 탭을 2×2개(텍셀 반 칸씩 어긋나게) 더 섞어 3×3 텍셀 폭의 부드러운 경계를 만든다 — 직접 9탭보다 텍스처 읽기 절반 이하.
+float pcf4(sampler2DShadow s, vec3 c) {
+  float o = uShadowTexel * 0.75;
+  return 0.25 * (texture(s, vec3(c.xy + vec2(-o, -o), c.z)) + texture(s, vec3(c.xy + vec2(o, -o), c.z))
+               + texture(s, vec3(c.xy + vec2(-o, o), c.z)) + texture(s, vec3(c.xy + vec2(o, o), c.z)));
+}
+float shadowTap(int i, vec3 c, bool soft) {
+  if (i == 0) return soft ? pcf4(uShadow0, c) : texture(uShadow0, c);
+  if (i == 1) return soft ? pcf4(uShadow1, c) : texture(uShadow1, c);
+  return soft ? pcf4(uShadow2, c) : texture(uShadow2, c);
 }
 float spotShadow(int i, vec3 wp, bool soft) {
   vec3 c = toShadowUV(uLVP[i], wp);
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 0.0;
   c.z -= uSpotBias;
-  if (i == 0) return soft ? pcf3(uShadow0, c) : tap(uShadow0, c.xy, c.z);
-  if (i == 1) return soft ? pcf3(uShadow1, c) : tap(uShadow1, c.xy, c.z);
-  return soft ? pcf3(uShadow2, c) : tap(uShadow2, c.xy, c.z);
+  return shadowTap(i, c, soft);
 }
 // 스포트라이트 원뿔: 빛→점 방향과 빛의 축이 이루는 각의 cos을 안쪽/바깥쪽 cos과 비교
 float coneOf(int i, vec3 p, out vec3 L, out float dist) {

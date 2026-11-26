@@ -18,7 +18,9 @@ export const MAX_LIGHTS = 3;   // 셰이더 배열 크기(NL)와 같아야 함
 function depthTarget(size) {
   const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
   rt.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
-  rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.NearestFilter;   // 깊이 비교는 직접(PCF) → 보간하지 않음
+  // 비교 모드: 셰이더에서 sampler2DShadow로 읽으면 하드웨어가 깊이를 비교하고, 선형 필터로 이웃 2×2 결과를 섞어 줌(하드웨어 PCF)
+  rt.depthTexture.compareFunction = THREE.LessEqualCompare;
+  rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.LinearFilter;
   return rt;
 }
 // 실험을 되풀이할 수 있게 고정 시드 난수 (SSAO 커널이 실행마다 달라지지 않게)
@@ -28,7 +30,8 @@ export class Pipeline {
   constructor(renderer, scene) {
     this.r = renderer; this.scene = scene;
     this.timer = new GpuTimer(renderer.getContext());
-    this.opts = { ao: CONFIG.ssao.on, volume: CONFIG.volume.on, volSteps: CONFIG.volume.steps, half: CONFIG.render.half };
+    this.opts = { ao: CONFIG.ssao.on, volume: CONFIG.volume.on, volSteps: CONFIG.volume.steps, half: CONFIG.render.half,
+      scale: CONFIG.render.scale, msaa: CONFIG.render.msaa, volScale: CONFIG.volume.scale };
     const S = CONFIG.shadow;
 
     // 감시 빛의 그림자 맵과 그 시점 카메라 (원근 투영)
@@ -53,7 +56,7 @@ export class Pipeline {
       uLInt: { value: new Array(MAX_LIGHTS).fill(0) },
       uLVP: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Matrix4()) },
       uShadow0: { value: this.shadowRTs[0].depthTexture }, uShadow1: { value: this.shadowRTs[1].depthTexture }, uShadow2: { value: this.shadowRTs[2].depthTexture },
-      uShadowTexel: { value: 1 / S.spotSize }, uSpotBias: { value: S.spotBias },
+      uShadowTexel: { value: 1 / S.spotSize }, uSpotBias: { value: S.spotBias }, uLRange: { value: new Array(MAX_LIGHTS).fill(26) },
     });
     // 장면 재질 (모든 메시가 이 하나를 공유, 재질 차이는 정점 속성 aMat)
     this.worldMat = mat(worldVert, worldFrag, {
@@ -81,21 +84,25 @@ export class Pipeline {
     this.lightU.push(this.volMat.uniforms);
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
       uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure } });
+    this.screenW = this.screenH = 1;
     this.resize(1, 1);
   }
 
-  resize(w, h) {
-    this.w = w; this.h = h;
-    const hw = Math.max(1, Math.round(w * this.opts.half)), hh = Math.max(1, Math.round(h * this.opts.half));
-    this.hw = hw; this.hh = hh;
+  /** w, h: 화면(캔버스) 크기. 3D는 scale 배, 사전 패스·SSAO는 그 half 배, 부피광은 volScale 배로 그린다 */
+  resize(w = this.screenW, h = this.screenH) {
+    this.screenW = w; this.screenH = h;
+    const o = this.opts, sz = (f) => [Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f))];
+    [this.w, this.h] = sz(o.scale);
+    [this.hw, this.hh] = sz(o.scale * o.half);
+    [this.vw, this.vh] = sz(o.scale * o.volScale);
     for (const k of ['hdrRT', 'preRT', 'aoRT', 'ao2RT', 'volRT']) this[k]?.dispose();
-    this.hdrRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: CONFIG.render.msaa });
-    this.preRT = new THREE.WebGLRenderTarget(hw, hh);
-    this.preRT.depthTexture = new THREE.DepthTexture(hw, hh, THREE.UnsignedIntType);
+    this.hdrRT = new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.HalfFloatType, samples: o.msaa });
+    this.preRT = new THREE.WebGLRenderTarget(this.hw, this.hh);
+    this.preRT.depthTexture = new THREE.DepthTexture(this.hw, this.hh, THREE.UnsignedIntType);
     this.preRT.depthTexture.minFilter = this.preRT.depthTexture.magFilter = THREE.NearestFilter;
-    this.aoRT = new THREE.WebGLRenderTarget(hw, hh);
-    this.ao2RT = new THREE.WebGLRenderTarget(hw, hh);
-    this.volRT = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType });
+    this.aoRT = new THREE.WebGLRenderTarget(this.hw, this.hh);
+    this.ao2RT = new THREE.WebGLRenderTarget(this.hw, this.hh);
+    this.volRT = new THREE.WebGLRenderTarget(this.vw, this.vh, { type: THREE.HalfFloatType });
   }
 
   /** lights: [{on, pos, dir, inner, outer, intensity}] (각도는 도). MAX_LIGHTS개를 넘으면 뒤는 무시 */
@@ -110,7 +117,7 @@ export class Pipeline {
       cam.up.set(0, Math.abs(L.dir.y) > 0.99 ? 0 : 1, Math.abs(L.dir.y) > 0.99 ? 1 : 0);
       cam.position.copy(L.pos); cam.lookAt(L.pos.clone().add(L.dir)); cam.updateMatrixWorld();
       for (const u of this.lightU) {
-        u.uLPos.value[i].copy(L.pos); u.uLDir.value[i].copy(L.dir).normalize();
+        u.uLPos.value[i].copy(L.pos); u.uLDir.value[i].copy(L.dir).normalize(); u.uLRange.value[i] = L.range ?? 26;
         u.uLCos.value[i].set(Math.cos(THREE.MathUtils.degToRad(L.inner)), Math.cos(THREE.MathUtils.degToRad(L.outer)));
         u.uLVP.value[i].multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       }
@@ -176,7 +183,7 @@ export class Pipeline {
 
     // 6) 합성 → 화면
     const cu = this.compMat.uniforms;
-    cu.tHDR.value = this.hdrRT.texture; cu.tVol.value = this.volRT.texture; cu.uVolTexel.value.set(1 / this.hw, 1 / this.hh); cu.uRes.value.set(this.w, this.h);
+    cu.tHDR.value = this.hdrRT.texture; cu.tVol.value = this.volRT.texture; cu.uVolTexel.value.set(1 / this.vw, 1 / this.vh); cu.uRes.value.set(this.w, this.h);
     cu.uCCTV.value = view.cctv ? 1 : 0; cu.uAlarm.value = view.alarm; cu.uNoiseT.value = (performance.now() % 10000) * 0.001; cu.uTimeScale.value = view.timeScale;
     t.begin('합성');
     this.fs(this.compMat, null);

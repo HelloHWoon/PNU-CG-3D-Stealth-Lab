@@ -12,6 +12,7 @@ import { Player } from './player/controls.js';
 import { makeRobot } from './player/robot.js';
 import { TestRun } from './game/test.js';
 import { Hud } from './ui/hud.js';
+import { Bench } from './debug/bench.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -45,6 +46,11 @@ const robot = makeRobot(scene, fpCam, mk);
 run = new TestRun({ room, devices, player, clock, scene, staticMesh, lasers });
 const hud = new Hud();
 let perfOn = false;
+const bench = new Bench();
+// 성능 표시(F3) 중에만 쓰는 비교 키: 값을 바꿔 가며 GPU 시간을 재기 위함
+const CYCLE = { scale: [1, 0.85, 0.7], msaa: [4, 2, 0], volScale: [0.5, 0.25], volSteps: [12, 8, 16] };
+const next = (arr, v) => arr[(arr.indexOf(v) + 1) % arr.length];
+const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scale * 100)}% MSAA ${o.msaa} AO ${o.ao ? 'O' : 'X'} 부피광 ${o.volume ? `${o.volScale}×${o.volSteps}` : 'X'}`; };
 
 // ---------------- 입력 ----------------
 addEventListener('keydown', (e) => {
@@ -55,8 +61,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') run.disableCam();
   if (e.code === 'KeyR') run.reset(true);
   if (e.code === 'F3') perfOn = !perfOn;
-  if (e.code === 'KeyO') pipe.opts.ao = !pipe.opts.ao;
-  if (e.code === 'KeyV') pipe.opts.volume = !pipe.opts.volume;
+  if (!perfOn) return;
+  const o = pipe.opts;
+  if (e.code === 'KeyO') o.ao = !o.ao;
+  if (e.code === 'KeyV') o.volume = !o.volume;
+  if (e.code === 'KeyU') { o.scale = next(CYCLE.scale, o.scale); pipe.resize(); }
+  if (e.code === 'KeyM') { o.msaa = next(CYCLE.msaa, o.msaa); pipe.resize(); }
+  if (e.code === 'KeyJ') { o.volScale = next(CYCLE.volScale, o.volScale); pipe.resize(); }
+  if (e.code === 'KeyK') o.volSteps = next(CYCLE.volSteps, o.volSteps);
+  if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
 const begin = () => { run.start(); player.lock(); };
 renderer.domElement.addEventListener('click', begin);
@@ -76,6 +89,7 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;   // 음수 dt 방지(첫 rAF 시각이 앞설 수 있음)
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   step(dt);
+  bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
   hud.update(dt, run, lastLights, perfOn ? perfText() : null);
   requestAnimationFrame(frame);
 }
@@ -90,8 +104,9 @@ function step(dt) {
   pipe.render(camView ? viewCam.view : fpCam, { cctv: camView, hatchOwn: camView ? own : -2, alarm: run.alarm, timeScale: clock.scale });
 }
 function perfText() {
-  return `${fps.toFixed(0)} fps · ${pipe.w}×${pipe.h} (반해상도 ${pipe.hw}×${pipe.hh})\n${pipe.timer.text(fps)}\n`
-    + `AO ${pipe.opts.ao ? '켬' : '끔'} [O] · 부피광 ${pipe.opts.volume ? '켬' : '끔'} [V] · 구간 ${pipe.opts.volSteps}`;
+  const o = pipe.opts, now = performance.now();
+  return `${fps.toFixed(0)} fps · 화면 ${pipe.screenW}×${pipe.screenH} · 3D ${pipe.w}×${pipe.h} · SSAO ${pipe.hw}×${pipe.hh} · 부피광 ${pipe.vw}×${pipe.vh}\n${pipe.timer.text(fps)}\n`
+    + `[U] 3D 해상도 ${Math.round(o.scale * 100)}% · [M] MSAA ${o.msaa} · [O] AO ${o.ao ? '켬' : '끔'} · [V] 부피광 ${o.volume ? '켬' : '끔'} · [J] 부피광 해상도 ${o.volScale} · [K] 원뿔당 표본 ${o.volSteps}\n${bench.text(now)}`;
 }
 requestAnimationFrame(frame);
 

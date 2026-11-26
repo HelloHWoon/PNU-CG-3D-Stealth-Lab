@@ -47,6 +47,8 @@ export class GpuTimer {
       this.t0 = now;
     }
   }
+  /** 패스별 프레임당 평균 ms (30초 측정에 넘김) */
+  perFrame(fps) { return Object.fromEntries(Object.entries(this.avg).map(([k, v]) => [k, v.perSec / Math.max(fps, 1)])); }
   // 프레임당 평균 ms(= 초당 합 / fps)로 보여 준다
   text(fps) {
     if (!this.ext) return 'GPU 시간: 이 환경에서 측정 불가';
