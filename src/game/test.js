@@ -41,8 +41,11 @@ export class TestRun {
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
   }
 
-  /** 빛(감시 장치)마다 감시 범위를 표시할지: 분석했고 켜져 있음 (devices.lights() 순서) */
-  coverageMask(lights) { return lights.map(L => !!(L.src.analyzed && L.on)); }
+  /** 해킹 모드에 보여 줄 것 (devices.lights() 순서): 분석한 감시 카메라 = 감시 범위 빗금 + 원뿔 모선(켜져 있을 때), 분석한 드론 = 순찰 경로 */
+  coverageInfo(lights) {
+    const cam = (L) => !!(L.src.analyzed && L.on && !L.src.def.path), drone = (L) => !!(L.src.analyzed && L.src.def.path);
+    return { hatch: lights.map(cam), cones: lights.map(cam), paths: lights.map(drone) };
+  }
   colliders() { return this.laserOn ? [...this.room.colliders, this.room.laserGate] : this.room.colliders; }
   targets() { return this.devices.targets(); }
 

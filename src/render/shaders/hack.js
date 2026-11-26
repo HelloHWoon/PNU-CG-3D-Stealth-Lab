@@ -6,7 +6,6 @@
 //   → '경계에서 w 이내인 축이 2개 이상'이면 모서리. w는 fwidth(화면 한 칸이 월드에서 몇 m인가)로 잡아 멀어도 선 굵기가 같다.
 // 깊이 검사 없이 그리고(X-ray), 사전 패스 깊이와 비교해 '앞에 보이는 선'과 '가려진 선'을 나눈다.
 // 수업 연결: W10 깊이 검사·블렌딩, 화면 공간 미분(fwidth), W09 깊이 버퍼.
-import { LIGHTS } from './common.js';
 
 export const edgeVert = /* glsl */`
 in vec3 aBMin;
@@ -58,12 +57,49 @@ uniform float uAvail;    // 1 = 해킹 가능(시야·거리 안), 0.35 = 보이
 void main() { fragColor = vec4(0.0, 0.0, uAvail, uSel); }`;
 
 // ---------------------------------------------------------------------------------------------
-// 감시 범위 표시 (해킹 모드, 분석한 장치만 — 11/27): 결과는 covRT에 R = 보이는 바닥, G = 벽 너머 바닥, B = 원뿔 윤곽선
-//  · 위를 보는 면(바닥·상자 윗면)만, 깊이 검사 없이 그림 → 벽 너머 바닥의 감시 범위도 보임 (테두리 패스와 같은 X-ray)
-//  · 화소마다 발각 판정과 같은 규칙: 원뿔(cos 비교) × 그림자 맵. 그래서 빗금이 끊긴 자리 = 실제 사각지대 ('화면 = 판정')
-//  · 빗금은 월드 좌표 대각선(x + z)으로 → 원근에 맞게 줄어듦. fwidth로 계단 없이
-//  · 바닥 윤곽: 원뿔 경계(cos = 바깥 cos) 근처 띠. 그림자 경계에도 선(그림자 값이 바뀌는 곳)
-// 미분(fwidth)은 분기 밖에서 먼저 계산 (분기 안 미분은 값이 정의되지 않음)
+// 감시 범위 표시 (해킹 모드, 분석한 감시 카메라만 — 11/27)
+// 1) 감시 범위 지도 (한 번만 만듦): 방을 위에서 내려다본 텍스처(위를 보는 면 중 가장 높은 면, 천장 윗면 제외)에, 카메라가 좌우로 도는
+//    전체 범위를 담는다. 회전 각을 여러 개로 나눠 각도마다 ① 그 방향의 그림자 맵을 그리고 ② 원뿔 × 그림자로 칠해 최댓값으로 누적
+//    → 텍셀 = '이 카메라가 회전하는 동안 한 번이라도 보는 곳'. R·G·B = 빛 0·1·2, A = 그 자리 가장 높은 면의 높이
+//    방과 카메라 회전은 고정이라 지도도 고정 → 매 프레임에는 텍스처 한 번 읽기 (11/27 1차: 화소마다 그림자 맵 3번 → 해킹 4.7 ms)
+// 2) 매 프레임 (해킹 모드): 위를 보는 면을 깊이 검사 없이 그리며 지도를 읽어 빗금·경계선 → covRT
+//    R = 보이는 바닥, G = 벽 너머 바닥, B = 원뿔 모선·드론 순찰 경로
+export const covGenVert = /* glsl */`
+uniform vec2 uMin;               // 지도 범위 (월드 x, z 최소)
+uniform vec2 uSize;              // 지도 범위 크기 (m)
+out vec3 vW;
+out vec3 vN;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+  vec2 uv = (w.xz - uMin) / uSize;
+  gl_Position = vec4(uv * 2.0 - 1.0, 1.0 - 2.0 * clamp((w.y + 1.0) / 12.0, 0.0, 1.0), 1.0);   // 높은 면일수록 앞(깊이 작음)
+}`;
+export const covGenFrag = /* glsl */`
+precision highp float;
+in vec3 vW;
+in vec3 vN;
+out vec4 fragColor;
+uniform vec4 uChan;              // 이 카메라가 쓸 채널 (빛 번호 0·1·2 → R·G·B)
+uniform vec3 uPos;
+uniform vec3 uDir;               // 이번 회전 각의 빛 방향
+uniform vec2 uCos;               // (cos 안쪽, cos 바깥쪽)
+uniform float uRange;
+uniform mat4 uVP;                // 이번 방향의 그림자 맵 카메라
+uniform sampler2DShadow uShadow;
+uniform float uBias;
+void main() {
+  if (vN.y < 0.7 || vW.y > 4.2) discard;                     // 위를 보는 면만, 천장 윗면·벽 꼭대기(방 바깥)는 제외
+  vec3 p = vW + vec3(0.0, 0.03, 0.0);
+  vec3 d = p - uPos; float dist = length(d);
+  float cone = dist > uRange ? 0.0 : smoothstep(uCos.y, uCos.x, dot(d / dist, uDir));
+  vec4 c = uVP * vec4(p, 1.0); vec3 s = c.xyz / c.w * 0.5 + 0.5;
+  // 그림자 비교는 분기 밖에서 (분기 안의 texture()는 미분이 정의되지 않아 결과가 0이 될 수 있음 — SwiftShader에서 실제로 0)
+  float sh = texture(uShadow, vec3(clamp(s.xy, 0.0, 1.0), s.z - uBias));
+  float inside = step(0.0, s.x) * step(s.x, 1.0) * step(0.0, s.y) * step(s.y, 1.0) * step(s.z, 1.0);
+  float vis = sh * inside;
+  fragColor = vec4(uChan.rgb * cone * vis, vW.y);
+}`;
 export const covVert = /* glsl */`
 out vec3 vW;
 out vec3 vN;
@@ -74,47 +110,51 @@ void main() {
 }`;
 export const covFrag = /* glsl */`
 precision highp float;
-${LIGHTS}
 in vec3 vW;
 in vec3 vN;
 out vec4 fragColor;
-uniform float uCovMask[NL];      // 1 = 분석한 장치(이 빛의 범위를 표시)
+uniform sampler2D tCovMap;       // 감시 범위 지도
+uniform vec2 uMin, uSize;
+uniform vec3 uCovMask;           // 빛 0·1·2 중 표시할 것 (분석한 감시 카메라)
 uniform float uHatch;            // 빗금 촘촘함 (1 m당 줄)
 uniform sampler2D tDepth;        // 사전 패스 깊이 (반해상도)
 uniform vec2 uRes;
 uniform vec2 uNearFar;
 float linZ(float d) { float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
 void main() {
-  // 미분이 필요한 값은 먼저 (빛마다 cos, 빗금 좌표)
-  float c[NL]; float fc[NL];
-  for (int i = 0; i < NL; i++) { c[i] = dot(normalize(vW - uLPos[i]), uLDir[i]); fc[i] = fwidth(c[i]); }
-  float q = (vW.x + vW.z) * uHatch, fq = fwidth(q);
-  if (vN.y < 0.7) discard;                                   // 위를 보는 면만
-  float cov = 0.0, edge = 0.0;
-  vec3 p = vW + vec3(0.0, 0.03, 0.0);                        // 바닥에서 살짝 띄워 그림자 여드름 방지
-  for (int i = 0; i < NL; i++) {
-    if (uCovMask[i] < 0.5 || uLInt[i] <= 0.0) continue;
-    if (length(vW - uLPos[i]) > uLRange[i]) continue;
-    float vis = spotShadow(i, p, false);
-    float cone = smoothstep(uLCos[i].y, uLCos[i].x, c[i]);
-    cov = max(cov, cone * vis);
-    edge = max(edge, (1.0 - smoothstep(0.0, fc[i] * 1.6 + 1e-5, abs(c[i] - uLCos[i].y))) * vis);   // 원뿔 가장자리 선
-  }
-  if (cov < 0.02 && edge < 0.02) discard;
-  float d = abs(fract(q) - 0.5);                             // 0(줄 사이) ~ 0.5(줄 위)
-  float hatch = smoothstep(0.36 - fq, 0.36 + fq, d);
-  float v = max(hatch * cov * 0.7, edge);
+  vec4 m = texture(tCovMap, (vW.xz - uMin) / uSize);
+  float cov = max(max(m.r * uCovMask.x, m.g * uCovMask.y), m.b * uCovMask.z);
+  float fcv = fwidth(cov);
+  float q = (vW.x + vW.z) * uHatch, fq = fwidth(q);                 // 미분은 분기 전에
+  if (vN.y < 0.7 || vW.y > 4.2 || vW.y < m.a - 0.08) discard;      // 위를 보는 면 중 지도에 담긴 가장 높은 면만 (상자 밑 바닥·천장 윗면 제외)
+  float edge = 1.0 - smoothstep(0.0, fcv * 1.5 + 1e-4, abs(cov - 0.5));   // 범위 경계선 (값이 0.5를 지나는 곳)
+  float hatch = smoothstep(0.36 - fq, 0.36 + fq, abs(fract(q) - 0.5));
+  float v = max(hatch * smoothstep(0.3, 0.6, cov) * 0.7, edge);
+  if (v < 0.02) discard;
   float zf = linZ(gl_FragCoord.z), zs = linZ(texture(tDepth, gl_FragCoord.xy / uRes).r);
-  bool hidden = zf > zs * 1.04 + 0.12;                       // 앞에 다른 표면 → 벽 너머 바닥
+  bool hidden = zf > zs * 1.04 + 0.12;                               // 앞에 다른 표면 → 벽 너머 바닥
   fragColor = hidden ? vec4(0.0, v, 0.0, 0.0) : vec4(v, 0.0, 0.0, 0.0);
 }`;
-// 원뿔 윤곽선: 꼭짓점(장치)에서 원뿔 바깥 면을 따라 뻗는 선 8개, 처음 닿는 물체까지 (CPU에서 광선–상자로 길이 계산, hack/coverage.js)
+// 선(원뿔 모선·드론 순찰 경로): aT = 밝기, aDash ≥ 0이면 그 거리(m)로 점선
 export const coneLineVert = /* glsl */`
-in float aT;                     // 0 = 장치 쪽, 1 = 닿은 쪽
+in float aT;
+in float aDash;
 out float vT;
-void main() { vT = aT; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+out float vDash;
+void main() { vT = aT; vDash = aDash; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 export const coneLineFrag = /* glsl */`
 precision highp float;
 in float vT;
+in float vDash;
 out vec4 fragColor;
-void main() { fragColor = vec4(0.0, 0.0, 0.35 + 0.65 * vT, 0.0); }`;
+void main() {
+  if (vDash >= 0.0 && fract(vDash * 2.5) > 0.5) discard;
+  fragColor = vec4(0.0, 0.0, vT, 0.0);
+}`;
+// 지도 깊이 패스: 같은 조건(위를 보는 면, 천장 아래)의 가장 높은 면 깊이만 남김
+export const covGenDepthFrag = /* glsl */`
+precision highp float;
+in vec3 vW;
+in vec3 vN;
+out vec4 fragColor;
+void main() { if (vN.y < 0.7 || vW.y > 4.2) discard; fragColor = vec4(0.0); }`;
