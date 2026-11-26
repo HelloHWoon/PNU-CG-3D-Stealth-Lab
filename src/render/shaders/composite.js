@@ -56,20 +56,22 @@ vec3 hackView(vec2 uv, float streak, vec3 v) {
 #endif
 
 #ifdef DEATH
-// 발각 연출: '내가 해킹당함' — 해킹 모드(어두운 바탕 + 가로 띠 글리치)와 겹치지 않게
-//  · 세로 찢김: 폭이 제각각인 세로 띠 일부를 위아래로 밀기 (해킹 모드는 가로)
-//  · 블록 깨짐: 손상된 영상처럼 일부 칸을 큰 블록으로 뭉개고 색 채널을 돌림
+// 발각 연출: '내가 해킹당함' — 신호가 잡히지 않는 화면 (해킹 모드의 '두꺼운 띠 + 어두운 바탕'과 구분: 가는 선 + 빨강)
+//  · 가는 선 지직거림: 2~3픽셀 높이 줄 일부를 옆으로 밀고 밝게·어둡게 (11/26 본인 요청: 블록 모자이크 → 선)
+//    줄을 고르는 확률을 느린 큰 띠 잡음으로 묶어, 선이 한곳에 몰려 생겼다 사라지게
+//  · 굴러가는 띠: 화면을 위로 천천히 지나가는 넓은 띠 안에서 선이 더 많이·크게 밀림 (아날로그 신호가 어긋날 때처럼)
 //  · 붉게 물듦: 밝기만 남기고 빨강으로 (흰 공간이 경고색으로)
 //  · 전원 차단: 화면이 가운데 가로선으로 오므라들며 꺼짐(옛 브라운관). 화면 전체가 번쩍이는 효과는 쓰지 않음
 vec3 deathView(vec2 uv, vec2 fc) {
-  float tq = floor(uTime * 12.0);
-  float colW = mix(0.012, 0.07, hash(vec2(tq, 9.7)));
-  float cb = floor(uv.x / colW);
-  float sel = step(1.0 - 0.45 * uDTear, hash(vec2(cb, tq)));
-  vec2 u = uv + vec2(0.0, (hash(vec2(cb, tq + 3.0)) - 0.5) * 0.12 * sel * uDTear);
-  vec2 grid = vec2(48.0, 27.0), blk = floor(uv * grid);
-  float bh = hash(blk + vec2(tq * 1.7, tq * 0.3)), bsel = step(1.0 - 0.07 * uDTear, bh);
-  u = mix(u, (floor(u * grid * 0.5) + 0.5) / (grid * 0.5), bsel);
+  float tq = floor(uTime * 24.0), tq2 = floor(uTime * 6.0);
+  float row = floor(fc.y / 2.5);                                         // 가는 줄 (약 2.5픽셀)
+  float roll = fract(uTime * 0.45), dy = abs(uv.y - roll); dy = min(dy, 1.0 - dy);
+  float inRoll = 1.0 - smoothstep(0.02, 0.07, dy);                      // 굴러가는 띠 안
+  float cluster = smoothstep(0.55, 1.0, hash(vec2(floor(uv.y * 14.0), tq2)));   // 선이 몰리는 큰 띠
+  float p = uDTear * (0.04 + 0.35 * cluster + 0.5 * inRoll);
+  float r = hash(vec2(row, tq)), sel = step(1.0 - p, r);
+  float shift = (hash(vec2(row, tq + 7.0)) - 0.5) * (0.025 + 0.06 * inRoll) * uDTear;
+  vec2 u = uv + vec2(shift * sel, 0.0);
   // 전원 차단: 화면을 세로로 눌러 가운데 띠에 담음
   float sq = clamp(uDOff / 0.7, 0.0, 1.0), hh = mix(1.0, 0.004, sq * sq);
   u.y = 0.5 + (u.y - 0.5) / hh;
@@ -77,9 +79,11 @@ vec3 deathView(vec2 uv, vec2 fc) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   // 초록·파랑을 거의 다 빼야 감마 뒤에도 분홍이 아니라 진한 빨강 (world.js의 감시 범위 빨강과 같은 이유)
   c = mix(c, vec3(l * 0.92, l * 0.015, l * 0.012), min(1.0, uDRed * 1.12));   // 남은 흰빛 10 %만 있어도 감마 뒤 분홍이 됨 → 끝에는 완전히
-  // 깨진 블록: 절반은 어둡게, 절반은 밝게 튐 (같은 빨강 계열 — 다른 색이 끼면 해킹 모드와 헷갈리고 산만함)
-  c = mix(c, bh > 1.0 - 0.05 * uDTear ? c * 0.25 : min(c * 1.6 + vec3(0.15, 0.02, 0.02), 1.0), bsel);
-  c += (hash(fc + fract(uTime) * 57.0) - 0.5) * 0.12 * uDTear;
+  // 고른 줄: 절반은 어둡게, 절반은 밝게 (같은 빨강 계열)
+  float lit = hash(vec2(row, tq + 3.0));
+  c = mix(c, lit > 0.5 ? c * 0.3 : min(c * 1.5 + vec3(0.12, 0.015, 0.01), 1.0), sel * 0.85);
+  c *= 1.0 - 0.18 * inRoll * uDTear;                                     // 굴러가는 띠는 살짝 어둡게
+  c += (hash(fc + fract(uTime) * 57.0) - 0.5) * 0.1 * uDTear;
   float band = abs(uv.y - 0.5) * 2.0;
   c *= step(band, hh);
   c += vec3(0.9, 0.04, 0.03) * step(band, hh) * sq * 0.6;             // 오므라든 띠는 밝은 빨강으로

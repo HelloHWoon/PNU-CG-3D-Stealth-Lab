@@ -59,6 +59,7 @@ addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat || !run.started) return;
   if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
+  if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
   if (e.code === 'KeyE') run.interact();
   if (e.code === 'Tab') run.toggleHack();
   if (/^Digit[1-4]$/.test(e.code)) run.applyHackIndex(+e.code.slice(5) - 1);
@@ -74,7 +75,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') o.volSteps = next(CYCLE.volSteps, o.volSteps);
   if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
-const begin = () => { run.start(); player.lock(); };
+const begin = () => { if (run.mode === 'over') return; run.start(); player.lock(); };
+const restart = () => { run.restart(); player.lock(); };
+document.getElementById('over').addEventListener('click', (e) => { if (e.target.closest('button')) restart(); });
 renderer.domElement.addEventListener('click', begin);
 addEventListener('mousedown', (e) => { if (e.button === 0 && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
 addEventListener('wheel', (e) => { if (run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
@@ -105,10 +108,10 @@ function frame(now) {
 let lastLights = [];
 function step(dt) {
   lastLights = run.update(dt, fpCam);
-  robot.update(player, clock.real, run.mode === 'dead' ? run.death : null);
+  robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null);
   // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
   const P = CONFIG.player, wantFov = run.mode === 'hack' && run.target ? P.zoomFov : P.fov;
-  if (run.mode === 'dead') { fpCam.fov = run.death.fov; fpCam.updateProjectionMatrix(); }   // 발각 연출이 시야각도 정함
+  if (run.death) { fpCam.fov = run.death.fov; fpCam.updateProjectionMatrix(); }   // 발각 연출이 시야각도 정함
   else if (Math.abs(fpCam.fov - wantFov) > 0.01) {
     fpCam.fov += (wantFov - fpCam.fov) * Math.min(1, dt / P.zoomTime * 2.5);
     fpCam.updateProjectionMatrix();
@@ -116,7 +119,7 @@ function step(dt) {
   player.lookScale = Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(P.fov) / 2);
   pipe.setLights(lastLights);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
-    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.mode === 'dead' ? run.death.fx : null });
+    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null });
 }
 function perfText() {
   const o = pipe.opts, now = performance.now();

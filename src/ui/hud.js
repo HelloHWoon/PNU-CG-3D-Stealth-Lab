@@ -14,7 +14,7 @@ export class Hud {
     this.flashT = 0;
     this.panel = new HackPanel();
     this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
-    this.el = Object.fromEntries(['start', 'clear', 'msg', 'prompt', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
+    this.el = Object.fromEntries(['start', 'clear', 'over', 'msg', 'prompt', 'timeFill', 'timeLab', 'rec', 'ts', 'camHint', 'perf', 'roomTag', 'hackTag', 'capFill', 'capNum', 'reticle']
       .map(k => [k, $(k)]));
   }
   flash(text) { this.el.msg.textContent = text; this.el.msg.style.opacity = 1; this.flashT = 2.2; }
@@ -25,7 +25,14 @@ export class Hud {
     for (const ev of run.events.splice(0)) {
       if (ev.type === 'msg') this.flash(ev.text);
       if (ev.type === 'start') setHidden(e.start, true);
-      if (ev.type === 'reset') setHidden(e.clear, true);
+      if (ev.type === 'reset') { setHidden(e.clear, true); setHidden(e.over, true); }
+      if (ev.type === 'over') {
+        // 게임 오버 (임시 화면 — 나중에 바꿀 예정): 누가 찾았는지 + 재시작 버튼. 버튼을 누를 수 있게 마우스 잠금을 풂
+        setHTML(e.over, `<b>발각</b><br>${ev.who}에게 들켰습니다 · 발각 ${run.detections}회<br>`
+          + `<button type="button">재시작</button><br><span class="dim">Enter / Space / R</span>`);
+        setHidden(e.over, false);
+        document.exitPointerLock?.();
+      }
       if (ev.type === 'clear') {
         setHidden(e.clear, false);
         setHTML(e.clear, `<b>${run.room.id} 통과</b><br>걸린 시간 ${run.clearTime.toFixed(1)}초 · 발각 ${run.detections}회<br><span>R 다시 하기</span>`);
@@ -36,7 +43,7 @@ export class Hud {
     const hack = run.mode === 'hack';
     document.body.classList.toggle('hack', run.hackMix > 0.5);
     // 발각 연출: 처음엔 나를 발견한 장치의 게이지만 남기고, 쓰러지기 시작하면 HUD 전부 숨김
-    const dead = run.mode === 'dead';
+    const dead = run.mode === 'dead' || run.mode === 'over';
     document.body.classList.toggle('dead', dead);
     document.body.classList.toggle('dead-late', dead && run.death.t > 0.9);
     setText(e.roomTag, `${run.room.id} / ${run.room.title}`);

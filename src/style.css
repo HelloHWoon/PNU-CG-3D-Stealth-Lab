@@ -136,3 +136,9 @@ body.hack .gauge .gb i { background: #ff6a3d; }
 /* 발각 연출 중: 조준점·해킹 UI 숨김, 쓰러지기 시작하면 HUD 전부 숨김 (알림 글자만) */
 body.dead #xhair, body.dead #prompt, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
 body.dead-late .ov:not(#msg) { display: none !important; }
+/* 게임 오버 (임시): 꺼진 화면 위 창 + 재시작 버튼 */
+#over { pointer-events: auto; background: rgba(20, 4, 3, .9); color: #f3e6e2; border: 1px solid #a3161b; }
+#over b { color: #ff4a3d; letter-spacing: .3em; }
+#over button { margin: 14px 0 6px; font: 700 15px var(--font); letter-spacing: .1em; padding: 8px 28px; background: #d3121b; color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
+#over button:hover, #over button:focus-visible { background: #ff3a2f; outline: 2px solid #fff; outline-offset: 2px; }
+#over .dim { color: #b9908a; }

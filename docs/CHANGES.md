@@ -26,4 +26,4 @@
 | 장치별 노출 게이지 표시 | 없음 | 장치 위 0.5 m를 월드 → NDC → 화면으로 투영, 화면 밖·카메라 뒤면 가장자리에 붙이고 방향 화살표 | `ui/expoGauges.js` | W09 투영·뷰포트 |
 | 해킹 모드에서 느려지는 몸 | 없음 | 걷기·앉기·점프·중력 적분에 세상 시간 배율(0.1)을 곱함(시점 회전만 실제 시간) | `player/controls.js`, `game/test.js` | (물리 근사·시간) |
 | 발각 연출(카메라만) | `Quaternion.setFromAxisAngle`, `Euler` | 발견한 장치 쪽으로 시선 끌기(ease-out), 피벗 회전으로 쓰러짐(넘어지는 막대 θ'' = 3g/2L·sinθ 수치 적분, 튕김), 넘어질 방향 광선–상자 검사, 매끄러운 잡음 흔들림(충격값²), 몸·그림자도 같은 회전 | `game/death.js`, `player/robot.js` | W08 회전·피벗 변환 |
-| 발각 화면 효과 | `ShaderMaterial.defines` | 합성 셰이더 세 번째 판(DEATH): 세로 찢김·블록 깨짐·빨강 물들임·브라운관식 전원 차단 | `shaders/composite.js`, `pipeline.js` | 후처리 |
+| 발각 화면 효과 | `ShaderMaterial.defines` | 합성 셰이더 세 번째 판(DEATH): 가는 선 지직거림(줄별 밀기·밝기, 몰림·굴러가는 띠)·빨강 물들임·브라운관식 전원 차단 | `shaders/composite.js`, `pipeline.js` | 후처리 |
