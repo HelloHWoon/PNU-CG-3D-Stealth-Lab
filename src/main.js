@@ -126,7 +126,7 @@ document.getElementById('over').addEventListener('click', (e) => {
 });
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
 renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
-// 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청 scratch_003)
+// 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청, sfx/ui_click.ogg)
 document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button')) sound.play('click'); });
 
 // ---------------- 메뉴·옵션·저장 ----------------
@@ -267,7 +267,7 @@ function frame(now) {
     step(dt);
     if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
   }
-  sound.update(dt, run, player, screen === 'game' && !paused && !intro.active);
+  sound.update(dt, run, player, screen === 'game' && !paused && !intro.active, screen === 'game' && !paused ? intro : null);
   document.body.classList.toggle('intro', intro.active && screen === 'game');
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));

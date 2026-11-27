@@ -25,7 +25,7 @@ import { segmentHitsBox } from '../stealth/detect.js';
 const INFO_RANGE = 7;
 // 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음)·문 쪽으로 돌아섬 0~0.9 → 올라감 0.9~4.4 → 어두워짐 3.4~4.4 → 통과 화면
 //  (11/27 본인 요청: 1차 3.1초 → 2차 '더 길게' 5.4초 → 3차 '1초 정도 줄이자' 4.4초)
-const ELEV = { rise: [0.9, 4.4], fade: [3.4, 4.4] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
+export const ELEV = { rise: [0.9, 4.4], fade: [3.4, 4.4] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
 
 export class TestRun {
   constructor({ room, devices, doors, player, clock, scene, staticMesh }) {
@@ -90,8 +90,9 @@ export class TestRun {
     this.events.push({ type: 'reset' });
   }
   say(text) { this.events.push({ type: 'msg', text }); }
-  /** 소리 신호: 'press' 단말기 버튼 · 'deny' 상호작용 불가 · 'hackOn'/'hackOff' 해킹 모드 전환 · 'hacked' 발각 (audio/sound.js) */
-  cue(name) { this.sfx.push(name); }
+  /** 소리 신호: 'press' 단말기 버튼 · 'deny' 상호작용 불가 · 'hackOn'/'hackOff' 해킹 모드 전환 · 'hacked' 발각 · 'hackApply' 해킹 실행
+   *  · 'elevDoor' 엘리베이터 문(위치·음높이 함께: { name, pos, rate }) (audio/sound.js). 스캔·상승·맵 생성 소리는 상태를 보고 소리 쪽에서 냄 */
+  cue(name, extra = null) { this.sfx.push(extra ? { name, ...extra } : name); }
 
   // ---- 입력에서 부르는 동작 ----
   toggleHack() {
@@ -114,6 +115,7 @@ export class TestRun {
     const door = this.doors.byId[t.term.opens];
     if (this.doors.open(t.term.opens)) {
       this.cue('press');
+      if (door.kind === 'elevator') this.cue('elevDoor', { pos: door.center });   // 문이 멀리 있으므로 위치 소리
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: t.term.short, exit: door.id === this.room.exit.door });   // 화면 위쪽 큰 글자 (hud.js)
     }
     else {   // 상호작용할 수 없음 (지금은 '이미 연 단말기'뿐 — 나중에 열쇠·카드키 조건도 여기서 같은 소리로)
@@ -129,7 +131,7 @@ export class TestRun {
     const t = this.target; if (!t || this.mode !== 'hack') return;
     if (t.kind === 'terminal') { this.say(`${t.term.short}: 단말기 접속은 1인칭에서 [E] (${t.term.range} m 안)`); return; }
     const r = this.hack.apply(id, t, this.hackCtx());
-    if (r.ok) { this.say(`${t.name} — ${r.stats ? `${r.stats.duration}초 강제 종료` : '해킹'}`); this.burst = Math.max(this.burst, 0.6); }
+    if (r.ok) { this.say(`${t.name} — ${r.stats ? `${r.stats.duration}초 강제 종료` : '해킹'}`); this.burst = Math.max(this.burst, 0.6); this.cue('hackApply'); }
     else this.say(`${t.name}: ${r.reason}`);
   }
 
@@ -253,6 +255,7 @@ export class TestRun {
         if (this.elevator?.active) {
           this.elev = { t: 0, y0: P.pos.y, fade: 0, done: false, x0: P.pos.x, z0: P.pos.z, yaw0: P.yaw, pitch0: P.pitch };
           this.doors.close(this.room.exit.door); P.crouch = false;
+          this.cue('elevDoor', { pos: this.doors.byId[this.room.exit.door].center, rate: 0.88 });   // 닫힘은 조금 낮게
         }
         else this.events.push({ type: 'clear' });
       }

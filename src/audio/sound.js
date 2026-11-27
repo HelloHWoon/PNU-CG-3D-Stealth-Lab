@@ -1,8 +1,14 @@
-// [MINE] 소리 (11/27 본인 요청: 본인이 고른 효과음 8개를 정해 준 자리에 연결). 브라우저 Web Audio API, 라이브러리 없음.
-//  소리 파일 출처: Kenney 효과음 묶음(CC0, 본인이 내려받아 줌) — sources.txt. 원본은 그대로 두고, 아래 두 가지만 손댐:
-//   · spaceEngineLarge_003_loop.ogg = 원본 5초의 끝 0.6초와 처음 0.6초를 같은 세기로 섞어(equal-power crossfade) 이음매 없는 4.4초 고리를 만들고
-//     두 번 이어 붙인 8.8초 (본인 요청 '부족한 재생 시간은 늘려서 채워 줘') — 반복 재생해도 끊김 없음
-//   · thrusterFire_003.ogg = 5초 중 1.2초부터 0.5초만 재생 (본인 요청 '일부만')
+// [MINE] 소리 (11/27 본인 요청: 본인이 고른 효과음을 정해 준 자리에 연결 — 1차 8개, 2차 해킹 실행·스캔·엘리베이터 문·상승·맵 생성). 브라우저 Web Audio API, 라이브러리 없음.
+//  소리 파일 출처: Kenney 효과음 묶음(CC0, 본인이 내려받아 줌) — sources.txt. 파일 이름은 용도로 바꿈(11/27, 원래 이름은 sources.txt).
+//  원본은 그대로 두고, 아래 두 가지만 손댐:
+//   · detected_hacked_loop.ogg(← spaceEngineLarge_003) = 원본 5초의 끝 0.6초와 처음 0.6초를 같은 세기로 섞어(equal-power crossfade)
+//     이음매 없는 4.4초 고리를 만들고 두 번 이어 붙인 8.8초 (본인 요청 '부족한 재생 시간은 늘려서 채워 줘') — 반복 재생해도 끊김 없음
+//   · hack_mode_switch.ogg(← thrusterFire_003) = 5초 중 1.2초부터 0.5초만 재생 (본인 요청 '일부만')
+//   · elevator_rise_loop.ogg(← spaceEngineLow_000) · stage_build_loop.ogg(← spaceEngineLow_003) = 같은 방법으로 4.4초 고리 (반복 재생용)
+//  해킹 실행 소리는 본인이 고른 파일(scratch_003)이 메뉴 클릭과 같은 파일이라 ui_click.ogg를 함께 씀 (같은 파일을 두 번 넣지 않음)
+//
+// 위치 소리 (11/27 2차): 엘리베이터 문은 플레이어가 멀리(관리실 안 T-2)에서 열기 때문에 거리에 따라 작아지고 좌우가 갈리게
+//  PannerNode(거리 모델 inverse: 크기 = ref / (ref + rolloff·(거리 − ref))), 듣는 사람 = 1인칭 카메라 위치·방향 (매 프레임)
 //
 // 구조: 소리 채널(bus) 둘 → 전체 음량 → 스피커
 //   · ui    : 메뉴 클릭·단말기 거부·노출 게이지·발각·해킹 모드 전환 (해킹 모드에서도 또렷하게)
@@ -13,16 +19,21 @@
 //  → 파일 해독(decode)은 시작하자마자 OfflineAudioContext로 해 두고(AudioBuffer는 어느 컨텍스트에서나 씀), 첫 클릭·키에서 실제 컨텍스트를 만듦
 import { CONFIG } from '../config.js';
 import { DEATH } from '../game/death.js';
-import stepUrl from './sfx/footstep_concrete_003.ogg';
-import clickUrl from './sfx/scratch_003.ogg';
-import pressUrl from './sfx/switch_004.ogg';
-import denyUrl from './sfx/error_008.ogg';
-import pickupUrl from './sfx/drop_003.ogg';
-import gaugeUrl from './sfx/scroll_002.ogg';
-import hackedUrl from './sfx/spaceEngineLarge_003_loop.ogg';
-import switchUrl from './sfx/thrusterFire_003.ogg';
+import stepUrl from './sfx/footstep.ogg';
+import clickUrl from './sfx/ui_click.ogg';
+import pressUrl from './sfx/terminal_press.ogg';
+import denyUrl from './sfx/terminal_deny.ogg';
+import pickupUrl from './sfx/item_pickup.ogg';
+import gaugeUrl from './sfx/exposure_tick_loop.ogg';
+import hackedUrl from './sfx/detected_hacked_loop.ogg';
+import switchUrl from './sfx/hack_mode_switch.ogg';
+import scanUrl from './sfx/scan_progress.ogg';
+import elevDoorUrl from './sfx/elevator_door.ogg';
+import elevRiseUrl from './sfx/elevator_rise_loop.ogg';
+import buildUrl from './sfx/stage_build_loop.ogg';
+import { ELEV } from '../game/test.js';
 
-// 원본 크기(RMS)가 서로 달라서 gain으로 맞춤: 대부분 −18 ~ −24 dB, spaceEngine만 −7 dB(훨씬 큼)
+// 원본 크기(RMS)가 서로 달라서 gain으로 맞춤: 대부분 −18 ~ −24 dB, detected_hacked_loop만 −7 dB(훨씬 큼)
 export const SOUNDS = {
   step:   { url: stepUrl,   gain: 0.5,  bus: 'world' },   // 발소리 (콘크리트) — 걸음마다 음높이·크기를 조금씩 흔들어 같은 소리 반복 티를 줄임
   click:  { url: clickUrl,  gain: 0.45, bus: 'ui' },      // 메뉴·일시 정지·옵션·통과/게임 오버 화면의 버튼 클릭
@@ -30,8 +41,16 @@ export const SOUNDS = {
   deny:   { url: denyUrl,   gain: 0.55, bus: 'ui' },      // 단말기와 상호작용할 수 없음 (지금: 이미 연 단말기. 나중에 열쇠·카드키가 없을 때)
   pickup: { url: pickupUrl, gain: 0.6,  bus: 'ui' },      // 물건 획득 (카드키 등 — 아직 물건이 없어 연결만 해 둠: sound.play('pickup'))
   gauge:  { url: gaugeUrl,  gain: 0.42, bus: 'ui', loop: true },   // 노출 게이지가 차오르는 동안 반복, 게이지가 높을수록 빠르고 높게 (원본 = 0.05초마다 '틱' 20번 → 1초 고리)
-  hacked: { url: hackedUrl, gain: 0.28, bus: 'ui', loop: true },   // 완전히 발각 → 내가 해킹당하는 소리 (발각 연출 내내, 전원 차단 때 음이 떨어지며 꺼짐)
+  hacked: { url: hackedUrl, gain: 0.28, bus: 'ui', loop: true, pitch: 0.85 },   // 완전히 발각 → 내가 해킹당하는 소리 (발각 연출 내내, 전원 차단 때 음이 떨어지며 꺼짐)
+  //  pitch = 기본 재생 속도 (11/27 본인 요청 '피치 약간 낮게': 1 → 0.85 ≈ 2.8반음 낮음, 재생 속도로 바꾸므로 소리도 그만큼 느려짐)
   hackSw: { url: switchUrl, gain: 0.5,  bus: 'ui', offset: 1.2, dur: 0.5 },   // 해킹 모드 전환 (켤 때 음이 내려가고 끌 때 올라감)
+  // ---- 2차 (11/27) ----
+  hackApply: { url: clickUrl, gain: 0.55, bus: 'ui' },            // 해킹 실행 성공 (강제 종료 등) — scratch_003 = ui_click.ogg
+  scan:     { url: scanUrl,     gain: 0.5,  bus: 'ui', pitch: 0.7 },        // 스캔·분석 중 (해킹 모드에서 0.5초 조준) ← impactMining_002, 본인 요청으로 음 낮춤(0.7배 ≈ 6반음, 0.8초 → 1.15초)
+  elevDoor: { url: elevDoorUrl, gain: 0.45, bus: 'world', spatial: true },  // 엘리베이터 문 열림(1배)·닫힘(0.88배) ← forceField_001
+  elevRise: { url: elevRiseUrl, gain: 0.07, bus: 'ui', loop: true },        // 엘리베이터 상승 — 본인 요청 '작게, 은은하게' (원본 −7.6 dB로 커서 0.07배) ← spaceEngineLow_000
+  build:    { url: buildUrl,    gain: 0.14, bus: 'ui', loop: true },        // 시작·재시작 연출의 맵 생성 ← spaceEngineLow_003
+  //  두 반복 소리(_loop)는 detected_hacked_loop처럼 원본 5초의 끝·처음 0.6초를 섞은 4.4초 고리 — 프레임이 느려 연출이 길어져도 끊기지 않게
 };
 
 const STEP = {                 // 발소리: 걸은 거리(보폭)마다 한 번 → 해킹 모드에서는 몸이 느려 저절로 띄엄띄엄
@@ -46,7 +65,7 @@ export class Sound {
     this.buf = {}; this.ctx = null; this.volume = 0.8;
     this.counts = {};          // 소리 이름별 재생 횟수 (자동 시험용)
     this.stepAcc = 0; this.idle = 0; this.lastPos = null; this.wasAir = false;
-    this.gauge = null; this.hacked = null;
+    this.gauge = null; this.hacked = null; this.scan = null; this.rise = null; this.buildH = null;
     this.ready = this.load();
     const unlock = () => this.unlock();
     addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true);
@@ -75,21 +94,27 @@ export class Sound {
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02); }
   get on() { return !!this.ctx && this.ctx.state === 'running'; }
 
-  /** 한 번 재생. rate = 재생 속도(음높이), gain = 추가 배율. 반환 { src, g } 또는 null(아직 준비 안 됨) */
-  play(name, { rate = 1, gain = 1 } = {}) {
+  /** 한 번 재생. rate = 재생 속도(음높이), gain = 추가 배율, pos = 월드 위치(있으면 위치 소리). 반환 { src, g } 또는 null(아직 준비 안 됨) */
+  play(name, { rate = 1, gain = 1, pos = null } = {}) {
     const d = SOUNDS[name], b = this.buf[name];
     if (!this.on || !b) return null;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
     src.buffer = b; src.loop = !!d.loop; src.playbackRate.value = rate;
     g.gain.value = d.gain * gain;
-    src.connect(g); g.connect(this.bus[d.bus]);
+    src.connect(g);
+    if (pos) {   // 위치 소리: 거리 2.5 m까지는 그대로, 그 뒤로 inverse 감쇠 (19 m면 약 0.11배)
+      const p = c.createPanner();
+      Object.assign(p, { panningModel: 'equalpower', distanceModel: 'inverse', refDistance: 2.5, rolloffFactor: 1.2, maxDistance: 60 });
+      if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
+      g.connect(p); p.connect(this.bus[d.bus]);
+    } else g.connect(this.bus[d.bus]);
     src.start(c.currentTime, d.offset ?? 0);
     if (d.dur && !d.loop) src.stop(c.currentTime + d.dur / rate + 0.05);
     src.onended = () => { src.disconnect(); g.disconnect(); };
     this.counts[name] = (this.counts[name] ?? 0) + 1;
     return { src, g };
   }
-  /** 해킹 모드 전환: thrusterFire 0.5초 조각. 켤 때 1.3 → 0.55배(세상이 느려짐), 끌 때 0.55 → 1.3배 */
+  /** 해킹 모드 전환: hack_mode_switch 0.5초 조각. 켤 때 1.3 → 0.55배(세상이 느려짐), 끌 때 0.55 → 1.3배 */
   hackSwitch(on) {
     const r0 = on ? 1.3 : 0.55, r1 = on ? 0.55 : 1.3, D = SOUNDS.hackSw.dur;
     const h = this.play('hackSw', { rate: r0 }); if (!h) return;
@@ -111,14 +136,16 @@ export class Sound {
    * 매 프레임 (실제 시간 dt). playing = 게임 화면에서 조작 중(일시 정지·로딩·메뉴·생성 연출이 아님)
    * 규칙에서 온 신호(run.sfx) + 상태(노출 게이지·발각 연출·플레이어 걸음)를 소리로
    */
-  update(dt, run, player, playing) {
+  update(dt, run, player, playing, intro = null) {
     const cues = run.sfx.splice(0);
     if (!this.on) { this.lastPos = null; return; }
     const c = this.ctx, t = c.currentTime;
-    for (const q of cues) {
-      if (q === 'hackOn' || q === 'hackOff') this.hackSwitch(q === 'hackOn');
-      else if (q === 'hacked') this.startHacked();
-      else this.play(q);
+    this.updateListener(player.camera);
+    for (const cue of cues) {
+      const q = typeof cue === 'string' ? { name: cue } : cue;   // 문자열 또는 { name, pos, rate }
+      if (q.name === 'hackOn' || q.name === 'hackOff') this.hackSwitch(q.name === 'hackOn');
+      else if (q.name === 'hacked') this.startHacked();
+      else this.play(q.name, { pos: SOUNDS[q.name]?.spatial ? q.pos : null, rate: q.rate ?? 1 });
     }
     // 해킹 모드: 세상 소리(world) 고음을 깎음 20 kHz → 900 Hz (지수로 — 귀는 주파수를 비율로 느낌)
     this.lp.frequency.setTargetAtTime(20000 * Math.pow(900 / 20000, run.hackMix), t, 0.03);
@@ -132,13 +159,62 @@ export class Sound {
 
     this.updateGauge(run, playing, t);
     this.updateSteps(dt, run, player, playing);
+    this.updateScan(run, playing);
+    this.updateRise(run, t);
+    this.updateBuild(intro, t);
   }
-  /** 발각 순간: 엔진이 돌기 시작하듯 0.55 → 1배로 0.4초 동안 빨라지며 커짐 */
+  /** 듣는 사람 = 1인칭 카메라 (위치 소리용) */
+  updateListener(cam) {
+    const L = this.ctx.listener, p = cam.position, f = this._f ??= cam.position.clone();
+    cam.getWorldDirection(f);
+    if (L.positionX) {
+      L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
+      L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+    } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
+  }
+  /** 스캔·분석 중: 해킹 모드에서 아직 분석 안 된 대상을 조준하기 시작하면 한 번(음 낮춤). 다 되기 전에 조준을 떼면 바로 끔, 완료되면 끝까지 울림 */
+  updateScan(run, playing) {
+    const T = run.target, on = playing && run.mode === 'hack' && T && T.dev && !T.dev.analyzed && (T.dev.aimT ?? 0) > 0;
+    if (on && this.scan?.who !== T) {
+      if (this.scan && !this.scan.who.dev.analyzed) this.fadeOut(this.scan.h, 0.06);
+      this.scan = { who: T, h: this.play('scan', { rate: SOUNDS.scan.pitch }) };
+    } else if (!on && this.scan) {
+      if (!this.scan.who.dev.analyzed && this.scan.h) this.fadeOut(this.scan.h, 0.08);   // 중간에 조준을 뗌
+      this.scan = null;
+    }
+  }
+  /** 엘리베이터 상승: 올라가기 시작(0.9초)부터 — 빨라지는 만큼 음이 0.8 → 1.05배로, 화면이 어두워지는 만큼 작아짐 */
+  updateRise(run, t) {
+    const e = run.elev;
+    if (!e || e.done) { if (this.rise) { this.fadeOut(this.rise, 0.25); this.rise = null; } return; }
+    const k = clamp((e.t - ELEV.rise[0]) / (ELEV.rise[1] - ELEV.rise[0]), 0, 1);
+    if (e.t < ELEV.rise[0]) return;
+    if (!this.rise) { this.rise = this.play('elevRise', { rate: 0.8, gain: 0 }); if (!this.rise) return; }
+    this.rise.src.playbackRate.setTargetAtTime(0.8 + 0.25 * Math.pow(k, 0.6), t, 0.05);            // 빠르기 ∝ k^0.6 (높이 = k^1.6)
+    this.rise.g.gain.setTargetAtTime(SOUNDS.elevRise.gain * clamp((e.t - ELEV.rise[0]) / 0.3, 0, 1) * (1 - (e.fade ?? 0)), t, 0.04);
+  }
+  /** 맵 생성(시작 2초·재시작 2.7초): 연출 내내, 음이 0.8 → 1.15배로 올라가고(전원이 들어오듯) 끝 0.4초 동안 작아짐. 건너뛰면 빨리 끔 */
+  updateBuild(intro, t) {
+    const on = !!intro?.active;
+    if (!on) { if (this.buildH) { this.fadeOut(this.buildH, 0.15); this.buildH = null; } return; }
+    if (!this.buildH || this.buildH.kind !== intro.kind || this.buildH.t0 > intro.t) {   // 새로 시작 (시작 ↔ 재시작이 바로 이어져도)
+      if (this.buildH) this.fadeOut(this.buildH, 0.05);
+      const h = this.play('build', { rate: 0.8, gain: 0 }); if (!h) return;
+      this.buildH = Object.assign(h, { kind: intro.kind, t0: intro.t });
+    }
+    // 음높이·크기는 매 프레임 연출 시각(intro.t)에서 계산 — 오디오 시계로 미리 예약하면 프레임이 느릴 때 연출과 어긋남
+    const u = clamp(intro.t / intro.dur, 0, 1);
+    this.buildH.src.playbackRate.setTargetAtTime(0.8 * Math.pow(1.15 / 0.8, u), t, 0.03);
+    const g = SOUNDS.build.gain * clamp(intro.t / 0.1, 0, 1) * clamp((intro.dur - intro.t) / 0.4, 0, 1);
+    this.buildH.g.gain.setTargetAtTime(g, t, 0.03);
+  }
+  /** 발각 순간: 엔진이 돌기 시작하듯 기본 음높이의 0.55배 → 1배로 0.4초 동안 빨라지며 커짐 */
   startHacked() {
     if (this.hacked) this.fadeOut(this.hacked, 0.05);
-    const h = this.play('hacked', { rate: 0.55 }); if (!h) return;
+    const P = SOUNDS.hacked.pitch, r0 = 0.55 * P;
+    const h = this.play('hacked', { rate: r0 }); if (!h) return;
     const t = this.ctx.currentTime, g = SOUNDS.hacked.gain;
-    h.src.playbackRate.setValueAtTime(0.55, t); h.src.playbackRate.exponentialRampToValueAtTime(1, t + 0.4);
+    h.src.playbackRate.setValueAtTime(r0, t); h.src.playbackRate.exponentialRampToValueAtTime(P, t + 0.4);
     h.g.gain.setValueAtTime(0, t); h.g.gain.linearRampToValueAtTime(g, t + 0.06);
     this.hacked = h;
   }
