@@ -184,8 +184,9 @@ export class Pipeline {
     for (const g of groups) g.traverse(o => { if (o.isMesh) this.buildDevMeshes.push(o); });
   }
   /** 해킹 모드에 그릴 것: 레벨 정적 메시(테두리)와 대상 목록 [{ group, sel, avail }] */
-  setHackScene(staticMesh, targets) {
+  setHackScene(staticMesh, targets, extra = []) {
     this.staticMesh = staticMesh;
+    this.hackExtra = extra;      // 레벨 메시 말고도 테두리를 그릴 것 (닫힌 문 판 — 상자 경계가 있는 메시)
     for (const t of targets) if (!t.hackMat) t.hackMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: targetVert, fragmentShader: targetFrag, ...ADD,
       uniforms: { uSel: { value: 0 }, uAvail: { value: 1 } } });
     this.hackTargets = targets;
@@ -199,6 +200,7 @@ export class Pipeline {
     eu.uOrigin.value.copy(view.origin); eu.uWave.value = view.wave; eu.uNearFar.value.set(cam.near, cam.far);
     const sm = this.staticMesh, keep = sm.material; sm.material = this.edgeMat;
     r.render(sm, cam); sm.material = keep;
+    for (const m of this.hackExtra ?? []) if (m.visible && m.position.lengthSq() === 0) { const k = m.material; m.material = this.edgeMat; r.render(m, cam); m.material = k; }   // 닫혀 멈춘 문만(움직이면 구운 경계와 어긋남)
     if (!view.noTargets) for (const t of this.hackTargets) {
       t.hackMat.uniforms.uSel.value = t.sel ? 1 : 0; t.hackMat.uniforms.uAvail.value = t.avail;
       const swapped = [];

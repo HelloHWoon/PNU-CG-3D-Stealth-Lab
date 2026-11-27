@@ -71,7 +71,7 @@ export class HackPanel {
     // 해킹 창 (오른쪽): 고른 줄은 채워진 띠, 쓸 수 없는 줄은 흐리게 + 이유
     const H0 = run.hack;
     const rows = HACK_ORDER.map((id, i) => {
-      const c = H0.check(id, t, { world: w }), def = HACKS[id], sel = i === run.hackSel;
+      const c = H0.check(id, t, run.hackCtx()), def = HACKS[id], sel = i === run.hackSel;
       return `<div class="hk${c.ok ? '' : ' no'}${sel ? ' sel' : ''}" style="animation-delay:${(0.06 * i + 0.12).toFixed(2)}s">`
         + `<span class="key">${i + 1}</span><span class="nm">${esc(def.name)}</span><span class="cost">용량 ${c.stats.cost}</span>`
         + `<span class="ds">${esc(def.describe(c.stats))}</span>`

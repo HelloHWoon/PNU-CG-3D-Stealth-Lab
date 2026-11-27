@@ -16,6 +16,7 @@ export class HackSystem {
   /** 이 대상에 이 해킹을 걸 수 있는가 → { ok, reason, stats } */
   check(id, target, ctx) {
     const def = HACKS[id], s = this.stats(id);
+    if (ctx.allowed && !ctx.allowed.includes(id)) return { ok: false, reason: '이 시험실에서는 해킹 차단 — 보기·분석만', stats: s };   // 시험실별 제한 (1스테이지 = 전부 차단)
     if (!def.targets.includes(target.kind)) return { ok: false, reason: '이 대상에는 쓸 수 없음', stats: s };
     if (!target.reachable) return { ok: false, reason: target.why || '닿지 않음', stats: s };
     const b = def.blocked?.(target, ctx); if (b) return { ok: false, reason: b, stats: s };

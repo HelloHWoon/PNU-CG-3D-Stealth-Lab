@@ -1,4 +1,4 @@
-// [MINE] 시험실 데이터(rooms.js) → 실행용 구조.
+// [MINE] 시험실 데이터(level/stages/*.js, 형식은 kit.js 머리말) → 실행용 구조.
 // 같은 상자 목록 하나를 ① 화면 메시 ② 플레이어 충돌 ③ 발각 판정(광선–상자 교차)에 함께 쓴다 → 화면과 판정이 같은 기하.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';   // 모양만 사용(셰이딩은 직접)
@@ -8,10 +8,11 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const toBox = ([c, h]) => new THREE.Box3(V(c).sub(V(h)), V(c).add(V(h)));
 
 /** 상자 하나 → 지오메트리 (재질 번호를 정점 속성 aMat으로) */
-export function boxGeometry([c, h, mat, r = 0]) {
+export function boxGeometry([c, h, mat, r = 0], edges = true) {
   let g = r > 0 ? new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 2, r) : new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2);
   g.translate(c[0], c[1], c[2]);
   g = withMat(g, mat);
+  if (!edges) return g;   // 바닥 칠 등: 상자 경계 0 → 외곽선·해킹 모드 테두리 없음
   // 해킹 모드 테두리용: 이 면이 속한 상자의 최소·최대 좌표 (셰이더에서 '두 축 이상이 경계에 가까우면 모서리')
   const n = g.attributes.position.count;
   const lo = new Float32Array(n * 3), hi = new Float32Array(n * 3);
@@ -32,21 +33,24 @@ export function withMat(g, mat) {
   return g;
 }
 
-/** 시험실 데이터 → { geometry, colliders, laserGate, terminal, door, start, exitZ, cameras, drones } */
+/**
+ * 시험실 데이터 → { geometry, colliders, terminals, doors, exit, start, cameras, drones, ... }
+ *  · geometry: 껍데기·소품·그리기만 하는 것·바닥 칠을 한 메시로 (그리기 호출 1번)
+ *  · colliders: 껍데기 + 소품 (문은 따로 — 닫혀 있는 동안만 level/doors.js가 더함)
+ */
 export function buildRoom(def) {
   const solid = [...def.shell, ...def.props];
-  const d = def.door;
   return {
     id: def.id, title: def.title,
     goal: def.goal, tabHint: !!def.tabHint,   // 시험실 시작 제목 아래 목표 문장 / 해킹 모드 첫 사용 전 [Tab] 안내
-    geometry: mergeGeometries([...solid, ...(def.decals || [])].map(boxGeometry)),
+    hacks: def.hacks ?? null,                 // 쓸 수 있는 해킹 (null = 전부, [] = 해킹 차단)
+    bounds: def.bounds,
+    geometry: mergeGeometries([...solid.map(b => boxGeometry(b)), ...(def.decals || []).map(b => boxGeometry(b)), ...(def.paint || []).map(b => boxGeometry(b, false))]),
     colliders: solid.map(toBox),
-    // 레이저가 켜져 있는 동안만 막는 문
-    laserGate: new THREE.Box3(new THREE.Vector3(d.x0, 0, d.z - 0.12), new THREE.Vector3(d.x1, d.h, d.z + 0.12)),
-    door: d,
-    terminal: { ...def.terminal, pos: V(def.terminal.pos) },
+    doors: def.doors.map(d => ({ ...d, gateBox: toBox(d.gate ?? [d.panel[0], [d.panel[1][0], d.panel[1][1], Math.max(0.12, d.panel[1][2])]]) })),
+    terminals: def.terminals.map(t => ({ ...t, pos: V(t.pos), face: V(t.face ?? [0, 0, 1]) })),
+    exit: { door: def.exit.door, box: toBox(def.exit.box) },
     start: { ...def.start, yaw: THREE.MathUtils.degToRad(def.start.yaw), pitch: THREE.MathUtils.degToRad(def.start.pitch) },
-    exitZ: def.exitZ,
     cameras: def.cameras.map(c => ({ ...c, pos: V(c.pos), aim: V(c.aim), sweep: THREE.MathUtils.degToRad(c.sweep || 0) })),
     drones: def.drones.map(dr => ({ ...dr, path: dr.path.map(([x, z]) => new THREE.Vector3(x, dr.y, z)), pitch: THREE.MathUtils.degToRad(dr.pitch) })),
   };

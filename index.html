@@ -11,6 +11,10 @@
          해킹 모드 = 정보 층(목표·분석·처리 용량·세상 시간·발각), 사건은 큰 글자(#big) -->
     <div class="ov fp-only" id="xhair"></div>
     <div class="ov fp-only" id="tprompt" hidden><div class="tpl"></div><div class="tpb"><i></i><i></i><i></i><i></i></div></div>
+    <!-- 단말기 정보 (11/27): 바라본 단말기에 연결된 문 둘레 틀 / 해킹 모드의 단말기·문 꼬리표와 연결 점선 -->
+    <div class="ov fp-only" id="tdoor" hidden><div class="fb"><i></i><i></i><i></i><i></i></div><div class="tg"></div></div>
+    <svg class="ov hack-only" id="tlinks"></svg>
+    <div class="ov hack-only" id="ttags"></div>
     <div class="ov" id="gauges"></div>
     <div class="ov" id="htimers"></div>
     <div class="ov fp-only" id="tabHint" hidden><b>[Tab]</b>&nbsp; 해킹 모드 — 감시 범위를 본다</div>
@@ -36,6 +40,7 @@
         <div class="mbtns">
           <button type="button" data-act="new">새 게임</button>
           <button type="button" data-act="continue">이어하기</button>
+          <button type="button" data-act="lab">실험실</button>
           <button type="button" data-act="options">옵션</button>
         </div>
         <div class="mnote" id="menuNote"></div>
@@ -43,7 +48,16 @@
       <div class="mhelp">
         빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳 · 그림자는 사각지대<br>
         <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 일시 정지<br>
-        <span class="dim">목표: 단말기 T-1에서 출구 레이저를 끄고 뒷벽 출구로 나가기</span>
+        <span class="dim">목표: 단말기로 문을 열고, 들키지 않고 출구로 나가기 · 단말기를 바라보면 무엇과 연결됐는지 보임</span>
+      </div>
+    </div>
+    <!-- 실험실 (11/27): 캠페인과 따로 여는 방 목록 — 나중에 수치 조절 실험 화면으로 키울 자리. 목록은 level/stages.js의 LAB -->
+    <div class="menu" id="lab" hidden>
+      <div class="oside">
+        <div class="mtitle"><b>실험실</b><span>캠페인 진행·저장과 따로 · 수치 조절 실험(준비 중)</span></div>
+        <div class="labs" id="labList"></div>
+        <div class="mbtns"><button type="button" data-act="back">돌아가기</button></div>
+        <div class="mnote" id="labNote"></div>
       </div>
     </div>
     <!-- 일시 정지 (11/27): 게임 중 Esc. 멈춘 화면 위 왼쪽에 어두운 그라데이션 + 같은 빨간 글자 메뉴 -->
@@ -60,7 +74,7 @@
       </div>
       <div class="mhelp">
         <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 일시 정지<br>
-        <span class="dim">목표: 단말기 T-1에서 출구 레이저를 끄고 뒷벽 출구로 나가기</span>
+        <span class="dim" id="pauseGoal"></span>
       </div>
     </div>
     <div class="menu" id="options" hidden>

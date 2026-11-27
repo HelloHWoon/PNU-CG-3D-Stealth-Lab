@@ -67,6 +67,31 @@ body.hack #xhair { display: none; }
 #tprompt .tpl::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top: 8px solid var(--ink); }
 #tprompt .tpl b { font-weight: 400; font-family: var(--mono); color: #7ff3f8; margin-right: 8px; }
 #tprompt.done .tpl { background: rgba(20,20,20,.55); } #tprompt.done .tpl::after { border-top-color: rgba(20,20,20,.55); } #tprompt.done .tpb i { border-color: rgba(20,20,20,.4); }
+/* 단말기 정보 (11/27): 꼬리표 둘째 줄 = 단말기 이름, 멀면 흐리게('가까이 가서 [E]') */
+#tprompt .tpl small { display: block; font-size: 11px; letter-spacing: .06em; color: #b9c6c8; margin-top: 2px; text-align: center; }
+#tprompt.far .tpl { background: rgba(20,20,20,.7); } #tprompt.far .tpl::after { border-top-color: rgba(20,20,20,.7); } #tprompt.far .tpb i { border-color: rgba(20,20,20,.45); }
+/* 연결된 문 둘레 청록 모서리 틀 (청록 = 조작 가능한 것). 벽 너머면 점선, 화면 밖이면 가장자리 작은 틀 + 화살표 */
+#tdoor { left: 0; top: 0; --tc: #0fb7c4; }
+#tdoor .fb { position: fixed; }
+#tdoor .fb i { position: absolute; width: 14px; height: 14px; border: 2px solid var(--tc); }
+#tdoor .fb i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; } #tdoor .fb i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+#tdoor .fb i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; } #tdoor .fb i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+#tdoor .tg { position: fixed; transform: translate(-50%, -100%); white-space: nowrap; font-size: 13px; letter-spacing: .06em; color: #fff; background: var(--tc); padding: 2px 8px; }
+#tdoor .tg small { font-size: 11px; opacity: .85; margin-left: 4px; }
+#tdoor.behind .fb i { border-style: dashed; opacity: .75; } #tdoor.behind .tg { background: rgba(15,183,196,.7); }
+#tdoor.off .fb i { width: 9px; height: 9px; }
+#tdoor .tg.below { transform: translate(-50%, 0); }
+#cap .cells.blocked i { opacity: .35; }
+/* 해킹 모드: 단말기·문 꼬리표 + 연결 점선 (벽 너머 포함) */
+#tlinks { left: 0; top: 0; width: 100vw; height: 100vh; overflow: visible; }
+#tlinks line { stroke: #39e6f0; stroke-width: 1.2; stroke-dasharray: 5 5; opacity: .6; }
+#ttags { left: 0; top: 0; }
+.ttag { position: fixed; transform: translate(-50%, -100%); white-space: nowrap; font-size: 12px; letter-spacing: .05em; color: #c9fbff; background: rgba(4, 22, 26, .78); border-left: 2px solid #39e6f0; padding: 2px 7px; }
+.ttag b { font-weight: 400; font-family: var(--mono); color: #39e6f0; margin-right: 2px; }
+.ttag small { font-size: 10.5px; opacity: .7; margin-left: 3px; }
+.ttag.next { border-left-width: 4px; color: #fff; }
+.ttag.done { opacity: .45; }
+.ttag.door { border-left-color: #8ee9ef; }
 /* 첫 시험실: 해킹 모드를 한 번 켤 때까지 화면 아래 한 줄 (시안 ①) */
 #tabHint { left: 50%; bottom: 48px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; letter-spacing: .1em; color: #f3e6e2; background: rgba(14,3,2,.78); padding: 8px 16px; border-left: 2px solid #ff6a3d; }
 #tabHint b { font-weight: 400; font-family: var(--mono); color: #ff6a3d; }
@@ -166,7 +191,7 @@ body.hack .gauge .gb i { background: #ff6a3d; }
 @media (prefers-reduced-motion: reduce) { .gauge.hot .gb i { animation: none; } }
 
 /* 발각 연출 중: 조준점·해킹 UI 숨김, 쓰러지기 시작하면 HUD 전부 숨김 (알림 글자만) */
-body.dead #xhair, body.dead #tprompt, body.dead #tabHint, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
+body.dead #xhair, body.dead #tprompt, body.dead #tdoor, body.dead #ttags, body.dead #tlinks, body.dead #tabHint, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
 body.dead-late .ov:not(#msg) { display: none !important; }
 /* 큰 글자 사건 (11/27 시안 ①④⑤⑦): 검정 = 중립 정보, 빨강은 감시·위험에만 쓰므로 '발각'도 검정 글자(배경이 이미 빨갛게 물듦) */
 #big { position: fixed; inset: 0; pointer-events: none; text-align: center; color: var(--ink); z-index: 4; }
@@ -234,6 +259,15 @@ body.safe #big.anim, body.safe #big.anim .bt::after { animation: none; }
 /* 옵션: 같은 왼쪽 자리에 어두운 반투명 판 (설명 글이 많아 판이 있어야 읽힘) */
 #options .oside { background: rgba(12, 6, 6, .78); padding: 18px 18px 16px; border-left: 2px solid var(--mred); gap: 12px; max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; }
 #options .mbtns button { font-size: 20px; }
+/* 실험실 (11/27): 옵션 창과 같은 어두운 판 + 방 목록 */
+#lab .oside { background: rgba(12, 6, 6, .78); padding: 18px 18px 16px; border-left: 2px solid var(--mred); gap: 12px; max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; }
+#lab .mtitle span { color: #e9dcda; opacity: .7; letter-spacing: .08em; font-family: var(--font); }
+#lab .mbtns button { font-size: 20px; }
+#lab .labs { display: grid; gap: 6px; width: min(420px, calc(100vw - 76px)); }
+#lab .labs button { display: grid; gap: 3px; text-align: left; padding: 10px 12px; background: rgba(255,255,255,.06); color: #f0e6e4; border: 0; border-left: 3px solid transparent; cursor: pointer; font: 400 14px var(--font); }
+#lab .labs button b { font: 400 18px var(--font); letter-spacing: .06em; color: #fff; }
+#lab .labs button span { font-size: 12.5px; color: #b9aeab; line-height: 1.5; }
+#lab .labs button:hover, #lab .labs button:focus-visible { background: rgba(255,255,255,.12); border-left-color: var(--mred); outline: none; }
 #options .opt { width: min(420px, calc(100vw - 76px)); display: grid; gap: 6px; text-align: left; padding: 10px 12px; background: rgba(255,255,255,.06); color: #f0e6e4; }
 #options .olab { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; }
 #options .odesc { font-size: 12.5px; color: #b9aeab; line-height: 1.6; }
@@ -248,7 +282,7 @@ body.safe #big.anim, body.safe #big.anim .bt::after { animation: none; }
 body.safe .gauge.hot .gb i, body.safe #thacks .hks.in .hk { animation: none; }
 
 /* 메인 메뉴·로딩 중에는 게임 HUD를 숨김 */
-body.inmenu .ov, body.inmenu .panel, body.nohud .ov, body.nohud .panel, body.inmenu #big, body.nohud #big, body.inmenu #over, body.nohud #over { display: none !important; }
+body.intro .ov, body.inmenu .ov, body.inmenu .panel, body.nohud .ov, body.nohud .panel, body.inmenu #big, body.nohud #big, body.inmenu #over, body.nohud #over { display: none !important; }
 
 /* 스테이지 로딩 (11/27): 검은 화면 + 맨 아래 얇은 빨간 줄. 줄이 가끔 짧게 어긋남(글리치) */
 #loading { position: fixed; inset: 0; z-index: 50; background: #000; pointer-events: auto; cursor: none; }

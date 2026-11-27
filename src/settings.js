@@ -41,6 +41,7 @@ export function applySettings(s, { pipe, player, run }) {
   player.sens = s.mouse;
 }
 
-/** 진행 저장: 어느 시험실까지 왔는지와 발각 횟수 (지금은 시험실이 하나뿐) */
-export const loadProgress = () => { const p = read(KEY_SAVE); return p && Number.isInteger(p.room) ? p : null; };
+/** 진행 저장: 캠페인에서 어느 스테이지(id 문자열)까지 왔는지와 발각 횟수. 실험실은 저장하지 않음 (11/27)
+ *  옛 저장({ room: 0 } = TEST 01)은 스테이지 id가 없으므로 이어하기 때 첫 스테이지로 (main.js continueGame) */
+export const loadProgress = () => { const p = read(KEY_SAVE); return p && (typeof p.stage === 'string' || Number.isInteger(p.room)) ? p : null; };
 export const saveProgress = (p) => write(KEY_SAVE, { ...p, at: new Date().toISOString() });

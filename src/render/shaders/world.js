@@ -110,8 +110,8 @@ void main() {
   redAmt = clamp(redAmt, 0.0, 1.0);
 
   vec3 col;
-  if (vMat == 0 || vMat == 5) {               // 흰 무광 (방 껍데기는 1.5 m 판 이음매)
-    vec3 alb = vec3(0.95);
+  if (vMat == 0 || vMat == 5 || vMat == 6) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율
+    vec3 alb = vMat == 6 ? vec3(0.6, 0.6, 0.58) : vec3(0.95);
     if (vMat == 0) {
       vec2 q = abs(n.y) > 0.5 ? vW.xz : (abs(n.x) > 0.5 ? vW.zy : vW.xy);
       vec2 g = abs(fract(q / 1.5) - 0.5);

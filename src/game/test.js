@@ -7,7 +7,9 @@
 //    (11/26 본인 요청으로 결정 D5 '해킹 모드 중 이동 불가' → '세상과 같은 배율로 이동')
 //  · 해킹 모드에서 조준한 대상(감시 카메라·드론)에 [E] → 해킹 '강제 종료'(데이터 구동, hack/defs.js)
 //  · 대상은 벽 너머에서도 보이지만 해킹은 직접 보이고 15 m 안일 때만
-//  · 단말기 [E](1인칭) → 출구 레이저 해제 → 출구 복도로 나가면 통과
+//  · 단말기 [E](1인칭) → 그 단말기에 연결된 문이 열림 (11/27: 단말기·문 여러 개, level/doors.js) → 출구 문이 열린 뒤 출구 복도로 나가면 통과
+//  · 단말기를 바라보면(7 m 안, 직접 보임) 무엇과 연결됐는지 표시, [E]는 2.6 m 안에서만 (11/27 본인 요청)
+//  · 시험실마다 쓸 수 있는 해킹을 정함(room.hacks). 1스테이지는 [] = 해킹 차단 — 해킹 모드로 보기·분석만
 //  · 분석: 해킹 모드에서 대상을 0.5초 계속 조준하면 '분석 완료' → 그 장치의 감시 범위가 해킹 모드에 표시됨(벽 너머 포함, 11/27).
 //    벽 너머 대상도 분석 가능(보는 것은 거리·시야 제한 없음). 발각돼 시험실을 다시 해도 분석한 것은 유지, 새 게임이면 초기화
 //  · 노출 게이지는 감시 장치(CCTV·드론)마다 따로 (11/26 본인 요청): 한 장치의 게이지가 가득 차면 발각
@@ -18,15 +20,18 @@ import { HackSystem } from '../hack/system.js';
 import { HACK_ORDER } from '../hack/defs.js';
 import { updateTargets } from '../hack/targeting.js';
 import { DeathSequence } from './death.js';
+import { segmentHitsBox } from '../stealth/detect.js';
+
+const INFO_RANGE = 7;   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
 
 export class TestRun {
-  constructor({ room, devices, player, clock, scene, staticMesh, lasers }) {
-    Object.assign(this, { room, devices, player, clock, scene, staticMesh, lasers });
+  constructor({ room, devices, doors, player, clock, scene, staticMesh }) {
+    Object.assign(this, { room, devices, doors, player, clock, scene, staticMesh });
     this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'dead' 발각 연출 중 | 'over' 게임 오버 화면 | 'clear' 통과
     this.death = null;           // 발각 연출 (game/death.js)
     this.safe = false;           // 광과민성 보호 (옵션)
     this.started = false;
-    this.laserOn = true;
+    this.lab = false;            // 실험실에서 연 방인가 (캠페인 진행·저장과 따로)
     this.expo = 0; this.expoAmt = 0; this.expoWho = -1;   // expo = 장치 게이지 중 최댓값(자동 시험·요약용)
     this.expoBy = [];            // 장치(빛)마다 노출 게이지 0~1 — devices.lights()와 같은 순서
     this.alarm = 0;
@@ -47,12 +52,18 @@ export class TestRun {
     return { hatch: lights.map(cam), cones: lights.map(cam), paths: lights.map(drone) };
   }
   /** 다른 방으로 바꿈 (스테이지 로드). 진행 기록(발각 횟수 등)은 그대로 */
-  setStage({ room, devices, staticMesh, lasers }) {
-    Object.assign(this, { room, devices, staticMesh, lasers });
-    this.mode = 'fp'; this.target = null; this.hackMix = 0; this.expoBy = []; this.death = null; this.laserOn = true;
-    this.hack.reset();
+  setStage({ room, devices, doors, staticMesh }) {
+    Object.assign(this, { room, devices, doors, staticMesh });
+    this.mode = 'fp'; this.target = null; this.hackMix = 0; this.expoBy = []; this.death = null;
+    this.doors.reset(); this.hack.reset();
   }
-  colliders() { return this.laserOn ? [...this.room.colliders, this.room.laserGate] : this.room.colliders; }
+  /** 몸 충돌 상자: 방 + 아직 닫혀 있는 문 */
+  colliders() { const g = this.doors.gates(); return g.length ? [...this.room.colliders, ...g] : this.room.colliders; }
+  /** 빛(발각·시야) 판정 상자: 방 + 닫힌 문 판. 레이저 문은 가는 선이라 빛을 막지 않음 (화면 = 판정, 11/27 정리 — 전에는 레이저 문 상자 전체가 빛을 막았음) */
+  lightColliders() { const g = this.doors.gates(true); return g.length ? [...this.room.colliders, ...g] : this.room.colliders; }
+  /** 다음에 쓸 단말기 (데이터 순서대로, 연결된 문이 아직 안 열린 첫 단말기). 다 열었으면 null = 출구로 */
+  nextTerminal() { return this.room.terminals.find(t => t.opens && !this.doors.isOpen(t.opens)) ?? null; }
+  exitOpen() { return this.doors.isOpen(this.room.exit.door); }
   targets() { return this.devices.targets(); }
 
   /** 새 게임·이어하기: saved = 저장된 진행(이어하기) 또는 null(새 게임). 이미 하던 판이 있어도 처음부터 */
@@ -62,11 +73,12 @@ export class TestRun {
     this.hackUsedOnce = false;   // 이번 판에서 해킹 모드를 한 번이라도 켰는가 (1스테이지 [Tab] 안내를 그때까지만 보임)
     this.events.push({ type: 'start' });
   }
-  reset(full) {
+  /** keepDevices: 재시작 연출용 — 장치는 지금 자리에 두고(사라지는 연출), 다 사라진 뒤 연출이 resetDevices()를 부름 */
+  reset(full, keepDevices = false) {
     const s = this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch);
-    this.mode = 'fp'; this.laserOn = true; this.expo = 0; this.expoBy = []; this.death = null;
-    this.clock.reset(); this.devices.reset(); this.hack.reset();
+    this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null;
+    this.clock.reset(); if (!keepDevices) { this.devices.reset(); this.doors.reset(); } this.hack.reset();
     if (full) { this.detections = 0; this.clock.real = 0; for (const t of this.targets()) { t.dev.analyzed = false; t.dev.aimT = 0; } }
     this.events.push({ type: 'reset' });
   }
@@ -87,7 +99,11 @@ export class TestRun {
   interact() {
     if (this.mode === 'dead' || this.mode === 'over') return;
     if (this.mode === 'hack') { this.applyHack(HACK_ORDER[this.hackSel]); return; }
-    if (this.mode === 'fp' && this.target?.type === 'terminal' && this.laserOn) { this.laserOn = false; this.events.push({ type: 'exit' }); }   // 화면 위쪽 큰 글자 '출구 개방' (hud.js)
+    const t = this.target;
+    if (this.mode === 'fp' && t?.type === 'terminal' && t.near && t.term.opens && this.doors.open(t.term.opens)) {
+      const door = this.doors.byId[t.term.opens];
+      this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: t.term.short, exit: door.id === this.room.exit.door });   // 화면 위쪽 큰 글자 (hud.js)
+    }
   }
   /** 숫자 키 n → 해킹 목록 n번째를 고르고 바로 실행 (지금은 하나뿐) */
   applyHackIndex(n) { if (this.mode === 'hack' && HACK_ORDER[n]) { this.hackSel = n; this.applyHack(HACK_ORDER[n]); } }
@@ -95,18 +111,32 @@ export class TestRun {
   selectHack(step) { if (this.mode !== 'hack' || !this.target) return; const n = HACK_ORDER.length; this.hackSel = ((this.hackSel + step) % n + n) % n; }
   applyHack(id) {
     const t = this.target; if (!t || this.mode !== 'hack') return;
-    const r = this.hack.apply(id, t, { world: this.clock.world, room: this.room.id });
+    const r = this.hack.apply(id, t, this.hackCtx());
     if (r.ok) { this.say(`${t.name} — ${r.stats ? `${r.stats.duration}초 강제 종료` : '해킹'}`); this.burst = Math.max(this.burst, 0.6); }
     else this.say(`${t.name}: ${r.reason}`);
   }
 
-  // ---- 1인칭 조준: 단말기 (화면 가운데 광선이 단말기 근처 표면에 닿으면) ----
+  /** 해킹 판정에 넘기는 상황 값: 세상 시간, 시험실, 쓸 수 있는 해킹 목록(null = 전부) */
+  hackCtx() { return { world: this.clock.world, room: this.room.id, allowed: this.room.hacks }; }
+
+  // ---- 1인칭 조준: 단말기 ----
+  // 화면 가운데 방향과 단말기 화면 방향의 각이 작고(가까울수록 넓게), 단말기 화면 앞이 직접 보이면 (광선–상자 교차, 발각 판정과 같은 함수)
+  //  → { term, dist, near } — near = [E]로 쓸 수 있는 거리. 멀면 정보만
   aimTerminal(fpCam) {
-    const T = this.room.terminal;
     const eye = fpCam.getWorldPosition(new THREE.Vector3()), dir = fpCam.getWorldDirection(new THREE.Vector3());
-    const to = T.pos.clone().sub(eye), dist = to.length();
-    if (dist > CONFIG.hack.terminalRange) return null;
-    return dir.dot(to.divideScalar(dist)) > Math.cos(THREE.MathUtils.degToRad(14)) ? { type: 'terminal' } : null;
+    let best = null, bestDot = -1;
+    for (const T of this.room.terminals) {
+      const p = T.pos.clone().addScaledVector(T.face, 0.12); p.y = 1.22;   // 화면 바로 앞 점
+      const to = p.clone().sub(eye), dist = to.length();
+      if (dist > INFO_RANGE) continue;
+      // 허용 각: 단말기(약 0.6 m 폭)가 화면에서 차지하는 반각, 최소 5°. [E] 거리 안이면 예전처럼 14°까지 (가까이서 조금 빗나가도 됨)
+      const half = Math.max(THREE.MathUtils.degToRad(5), Math.atan(0.5 / dist), dist <= T.range ? THREE.MathUtils.degToRad(14) : 0);
+      const d = dir.dot(to.divideScalar(dist));
+      if (d < Math.cos(half) || d <= bestDot) continue;
+      if (this.lightColliders().some(b => segmentHitsBox(eye, p, b, 0.02))) continue;
+      best = { type: 'terminal', term: T, dist, near: dist <= T.range }; bestDot = d;
+    }
+    return best;
   }
 
   /** 발각: 장치 i의 게이지가 가득 참 → 연출 시작 (해킹 모드였으면 '신호가 끊기듯' 바로 일반 화면으로) */
@@ -120,8 +150,10 @@ export class TestRun {
   skipDeath() { this.death?.skip(); }
   /** 게임 오버 화면의 재시작: 시험실 처음부터 (발각 횟수는 유지) */
   /** 일시 정지의 '재시작': 같은 시험실을 처음부터 (발각 횟수·분석 기록은 그대로, 발각으로 세지 않음) */
-  restartStage() { if (!this.started) return; this.reset(false); this.say('재시작'); }
-  restart() { if (this.mode !== 'over') return; const who = this.deathWho; this.reset(false); this.say(`재시작 — 직전 발각: ${who}`); }
+  restartStage(keepDevices = false) { if (!this.started) return; this.reset(false, keepDevices); }
+  restart(keepDevices = false) { if (this.mode !== 'over') return; this.reset(false, keepDevices); }
+  /** 재시작 연출 중간: 장치를 처음 자리·상태로 (세상 시간 0의 자세) */
+  resetDevices() { this.devices.reset(); this.devices.update(this.clock.world, 0); this.doors.reset(); }
 
   /** 한 프레임. dt = 실제 시간. 반환: 이번 프레임의 감시 빛 목록(렌더에 그대로 넘김) */
   update(dt, fpCam) {
@@ -131,7 +163,7 @@ export class TestRun {
       // 게임 오버 화면: 꺼진 화면(전원 차단 끝) 위에 창만 — 재시작을 누를 때까지
       const wdt = this.clock.tick(dt, 1);
       this.hackMix = 0;
-      this.devices.update(this.clock.world, wdt); this.hack.update(wdt);
+      this.devices.update(this.clock.world, wdt); this.hack.update(wdt); this.doors.update(wdt);
       this.scene.updateMatrixWorld();
       if (this.mode === 'dead' && this.death.update(dt, fpCam)) {
         this.mode = 'over'; this.death.fx.off = 1;
@@ -153,14 +185,14 @@ export class TestRun {
 
     this.devices.update(this.clock.world, wdt);
     this.hack.update(wdt);
-    this.lasers.forEach(l => l.visible = this.laserOn);
+    this.doors.update(wdt);
     this.scene.updateMatrixWorld();
 
     // 발각: 화면과 같은 빛 목록으로 몸 표본점 검사 → 장치마다 노출 게이지 (세상 시간으로 증감)
     const lights = this.devices.lights(this.clock.world);
     if (this.mode !== 'clear' && this.started) {
       const D = CONFIG.detect;
-      const seen = exposureEach(lights, P.pos, this.colliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
+      const seen = exposureEach(lights, P.pos, this.lightColliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
       let full = -1, top = 0, topAmt = 0, who = -1;
       lights.forEach((L, i) => {
         const a = seen[i], e = this.expoBy[i] ?? 0;
@@ -172,7 +204,7 @@ export class TestRun {
       });
       this.expo = top; this.expoAmt = topAmt; this.expoWho = who;
       if (full >= 0) { this.die(full, lights, fpCam); return lights; }
-      if (!this.laserOn && P.pos.z < this.room.exitZ) { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
+      if (this.exitOpen() && this.room.exit.box.containsPoint(P.pos)) { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
     }
     this.alarm = Math.max(0, this.alarm - dt * 1.2);
 

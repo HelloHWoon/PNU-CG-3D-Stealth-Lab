@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { HackPanel } from './hackPanel.js';
 import { ExpoGauges } from './expoGauges.js';
 import { HackTimers } from './hackTimers.js';
+import { TerminalInfo } from './terminalInfo.js';
 const $ = (id) => document.getElementById(id);
 const v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -17,7 +18,7 @@ function setHTML(el, s) { if (el._h !== s) { el._h = s; el.innerHTML = s; } }
 function setHidden(el, v) { if (el.hidden !== v) el.hidden = v; }
 const px = (n) => `${Math.round(n)}px`;
 const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-const DEFAULT_GOAL = '단말기로 출구 레이저를 끄고, 들키지 않고 나가기';
+const DEFAULT_GOAL = '단말기로 문을 열고, 들키지 않고 출구로 나가기';
 
 export class Hud {
   constructor() {
@@ -25,11 +26,11 @@ export class Hud {
     this.panel = new HackPanel();
     this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
     this.timers = new HackTimers();   // 해킹으로 꺼진 장치의 남은 시간 (원형 타이머)
-    this.el = Object.fromEntries(['over', 'msg', 'tprompt', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big']
+    this.term = new TerminalInfo();   // 단말기를 바라보면 연결된 문 표시 (11/27)
+    this.el = Object.fromEntries(['over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big']
       .map(k => [k, $(k)]));
     const b = this.el.big;
     this.bigEl = { k: b.querySelector('.bkk'), t: b.querySelector('.bt'), s: b.querySelector('.bs'), h: b.querySelector('.bh') };
-    this.tp = { label: this.el.tprompt.querySelector('.tpl'), box: this.el.tprompt.querySelector('.tpb') };
   }
   flash(text) { this.el.msg.textContent = text; this.el.msg.style.opacity = 1; this.flashT = 2.2; }
 
@@ -49,8 +50,10 @@ export class Hud {
     for (const ev of run.events.splice(0)) {
       if (ev.type === 'msg') this.flash(ev.text);
       if (ev.type === 'reset') { setHidden(e.over, true); this.hideBig(); }
-      if (ev.type === 'start') this.big('title', { k: room.id, t: room.title, s: esc(room.goal ?? DEFAULT_GOAL) }, 2.4);
-      if (ev.type === 'exit') this.big('exit', { t: '출구 개방', s: `레이저 해제 · <span class="m">${esc(room.terminal.name.replace(/^단말기\s*/, ''))}</span>` }, 1.8);
+      if (ev.type === 'title') this.big('title', { k: room.id, t: room.title, s: esc(room.goal ?? DEFAULT_GOAL) }, 2.4);
+      // 단말기로 문을 엶: 출구 문이면 '출구 개방', 아니면 '관리실 문 열림' (화면 위쪽, 1.8초)
+      if (ev.type === 'open') this.big('exit', ev.exit ? { t: '출구 개방', s: `${esc(ev.door)} · <span class="m">${esc(ev.term)}</span>` }
+        : { t: `${ev.door} ${ev.done}`, s: `<span class="m">${esc(ev.term)}</span>` }, 1.8);
       if (ev.type === 'over') {
         // 게임 오버: 큰 '발각' 아래 재시작 버튼. 버튼을 누를 수 있게 마우스 잠금을 풂
         setHTML(e.over, `<button type="button">재시작</button><br><span class="dim">Enter / Space / R</span>`);
@@ -60,7 +63,8 @@ export class Hud {
       if (ev.type === 'clear') {
         const an = run.targets().filter(t => t.dev.analyzed).length, all = run.targets().length;
         this.big('clear', { k: room.id, t: '시험 통과',
-          s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`, h: '[R] 다시 하기' });
+          s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`,
+          h: `[Enter] ${run.after ?? '메인 화면으로'} · [R] 다시 하기` });
       }
     }
     this.flashT -= dt; if (this.flashT < 0) e.msg.style.opacity = 0;
@@ -86,11 +90,14 @@ export class Hud {
     const H = run.hack, an = run.targets().filter(t => t.dev.analyzed).length, all = run.targets().length;
     setText(e.hackTag, `해킹 모드 · 세상 시간 ×${run.clock.scale.toFixed(2)}`);
     setText(e.hRoom, `${room.id} · ${room.title}`);
-    setHTML(e.hGoal, `<span>목표</span>${run.laserOn ? `${esc(room.terminal.name)} → 출구 레이저 해제 → 출구` : '레이저 해제됨 → 출구로 나가기'}`);
+    // 목표: 다음에 쓸 단말기 → 그 단말기가 여는 문 (다 열었으면 출구로)
+    const nt = run.nextTerminal(), nd = nt && run.doors.byId[nt.opens];
+    setHTML(e.hGoal, `<span>목표</span>${nt ? `${esc(nt.name)} → ${esc(nd.name)} ${nd.verb.act}` : '출구로 나가기'}`);
     setHTML(e.hAn, `분석한 장치<em>${an} / ${all}</em>${Array.from({ length: all }, (_, i) => `<i class="${i < an ? 'on' : ''}"></i>`).join('')}`);
     setHTML(e.hdet, `발각<em>${run.detections}</em>회`);
     setText(e.capNum, `${Math.floor(H.capacity)} / ${H.max}`);
-    setText(e.capRate, H.capacity < H.max ? `+${H.regen ?? 0.5}/s` : '');
+    setText(e.capRate, room.hacks?.length === 0 ? '이 시험실은 해킹 차단 — 보기·분석만' : H.capacity < H.max ? `+${H.regen ?? 0.5}/s` : '');
+    e.capCells.classList.toggle('blocked', room.hacks?.length === 0);   // 해킹 차단 시험실: 용량 칸을 흐리게
     if (e.capCells._n !== H.max) { e.capCells._n = H.max; e.capCells.innerHTML = '<i><b></b></i>'.repeat(H.max); }
     const cellKey = H.capacity.toFixed(2);
     if (e.capCells._k !== cellKey) {
@@ -98,27 +105,12 @@ export class Hud {
       [...e.capCells.children].forEach((c, i) => { c.firstChild.style.width = `${(THREE.MathUtils.clamp(H.capacity - i, 0, 1) * 100).toFixed(0)}%`; });
     }
 
-    // 단말기 안내: 단말기 화면 둘레 괄호 + 위쪽 꼬리표 (월드 → 화면 투영, 크기 = 실제 크기 / (거리·tan(시야각/2)) · 화면 높이/2)
-    const t = run.target;
-    const showTp = !hack && !dead && t?.type === 'terminal';
-    setHidden(e.tprompt, !showTp);
-    if (showTp) {
-      const T = room.terminal.pos;
-      v.set(T.x, 1.22, T.z - 0.03); const dist = cam.position.distanceTo(v); v.project(cam);
-      if (v.z < 1) {
-        const W = innerWidth, Hh = innerHeight, sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * Hh;
-        const k = (Hh / 2) / (dist * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
-        const bw = Math.max(70, 0.62 * k), bh = Math.max(44, 0.42 * k);
-        Object.assign(this.tp.box.style, { left: px(sx - bw / 2), top: px(sy - bh / 2), width: px(bw), height: px(bh) });
-        Object.assign(this.tp.label.style, { left: px(sx), top: px(sy - bh / 2 - 14) });
-        setHTML(this.tp.label, run.laserOn ? `<b>[E]</b>단말기 접속` : '레이저 해제됨');
-        e.tprompt.classList.toggle('done', !run.laserOn);
-      }
-    }
+    // 단말기 정보: 바라본 단말기의 괄호·꼬리표 + 연결된 문 틀 / 해킹 모드의 단말기·문 꼬리표 (ui/terminalInfo.js)
+    this.term.update(run, cam, { hack, dead });
     // 첫 시험실: 해킹 모드를 한 번 켤 때까지 [Tab] 안내
     setHidden(e.tabHint, !(room.tabHint && run.started && !run.hackUsedOnce && run.mode === 'fp'));
 
-    e.reticle.classList.toggle('on', !!(hack && t));
+    e.reticle.classList.toggle('on', !!(hack && run.target));
     this.panel.update(run, cam);   // 해킹 모드: 대상 틀·정보 창
     this.gauges.update(run, lights, cam);   // 장치별 노출 게이지
     this.timers.update(run, cam);
