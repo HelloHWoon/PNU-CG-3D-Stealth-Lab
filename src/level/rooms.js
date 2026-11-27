@@ -117,7 +117,7 @@ export const MENU_ROOM = makeRoom({
   terminal: terminalAt('단말기', -5.0, -5.55),
   start: { x: 0, z: 4.5, yaw: 0, pitch: 0 },
   cameras: [
-    { name: 'CAM-M1', kind: 'spot', pos: [-6.75, 3.8, -5.75], aim: [0.6, 0, 0.4], sweep: 22, period: 26, inner: 12, outer: 15, intensity: 95 },
+    { name: 'CAM-M1', kind: 'spot', pos: [-6.75, 3.8, -5.75], aim: [0.6, 0, 0.4], sweep: 22, period: 36, inner: 12, outer: 15, intensity: 95 },
   ],
   drones: [
     { name: 'DR-M1', y: 2.3, path: [[-4.2, 3.4], [4.0, 3.4], [4.4, -1.2], [0.4, -3.6], [-4.4, -3.0]],   // 기둥(−2.6, −1.6)을 피하는 고리

@@ -138,12 +138,15 @@ void main() {
   }
 #endif
   if (uCCTV > 0.5) {
+    // 감시 카메라 화면 효과(흑백 + 빨강 유지 · 주사선 · 잡음 · 비네트). 해킹 화면에서는 빼서 1인칭 해킹 모드와 같은 색감
+    //  (11/27: 메뉴 컷 2에서 해킹 화면의 적갈색 바탕이 흑백으로 바뀌어 검게 보였음 → 해킹 정도만큼 원래 색으로)
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     float redness = clamp((col.r - max(col.g, col.b)) * 2.0, 0.0, 1.0);
-    col = mix(vec3(l) * vec3(0.92, 1.0, 0.98), col, redness);
-    col *= 0.92 + 0.08 * sin(fc.y * 3.14159 * 0.5);
-    col += (hash(fc * 1.7 + uNoiseT) - 0.5) * 0.06;
-    col *= 0.55 + 0.45 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.35);
+    vec3 cc = mix(vec3(l) * vec3(0.92, 1.0, 0.98), col, redness);
+    cc *= 0.92 + 0.08 * sin(fc.y * 3.14159 * 0.5);
+    cc += (hash(fc * 1.7 + uNoiseT) - 0.5) * 0.06;
+    cc *= 0.55 + 0.45 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.35);
+    col = mix(cc, col, uHack);
   } else {
     col *= mix(0.94 + 0.06 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.25), 1.0, uHack);
   }
