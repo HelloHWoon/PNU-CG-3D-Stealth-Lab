@@ -4,11 +4,15 @@
   --ink-dim: #555;
   --red: #d3121b;
   --paper: rgba(255, 255, 255, 0.86);
-  --font: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  /* 글꼴 (11/27 본인 선택): Orbit(JAMO, OFL) — 기하학적인 한글이라 '기계의 진단 화면' 분위기. 굵기는 400 하나뿐 */
+  --font: "Orbit", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  /* 숫자·키·영문 기호는 고정폭, 한글은 고정폭 글꼴에 없으므로 Orbit으로 이어짐 */
+  --mono: "JetBrains Mono", ui-monospace, Consolas, "Orbit", monospace;
   color-scheme: light;
 }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #dcdcdc; font-family: var(--font); color: var(--ink); }
+/* Orbit은 굵은 글꼴이 없어 브라우저가 가짜 굵게(획 번짐)를 만듦 → 끄고 크기·색으로 강조 */
+body, button { font-synthesis: none; }
 canvas { display: block; }
 .ov { position: fixed; pointer-events: none; }
 /* hidden 속성은 브라우저 기본 스타일(display: none)이라 아래 '.hack-only { display: block }' 같은 규칙에 덮인다 → 항상 이기게 */
@@ -148,10 +152,10 @@ body.dead-late .ov:not(#msg) { display: none !important; }
 .menu { position: fixed; inset: 0; pointer-events: none; --mred: #e3141f; }
 .menu .mside, .menu .oside { position: absolute; left: clamp(20px, 7vw, 120px); top: 50%; transform: translateY(-50%); display: grid; gap: 22px; justify-items: start; pointer-events: auto; max-width: calc(100vw - 40px); }
 .menu .mtitle { display: grid; gap: 4px; }
-.menu .mtitle b { font: 700 13px var(--mono); letter-spacing: .32em; color: var(--mred); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.menu .mtitle b { font: 400 14px var(--font); letter-spacing: .32em; color: var(--mred); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .menu .mtitle span { font: 600 11px var(--mono); letter-spacing: .3em; color: var(--mred); opacity: .75; min-height: 1em; }
 .menu .mbtns { display: grid; gap: 2px; justify-items: start; }
-.menu .mbtns button { position: relative; font: 800 clamp(24px, 3.2vw, 34px) var(--font); letter-spacing: .06em; padding: 4px 0 4px 22px; background: none; color: var(--mred); border: 0; cursor: pointer; text-align: left;
+.menu .mbtns button { position: relative; font: 400 clamp(26px, 3.4vw, 36px) var(--font); letter-spacing: .08em; padding: 4px 0 4px 22px; background: none; color: var(--mred); border: 0; cursor: pointer; text-align: left;
   text-shadow: 0 1px 0 rgba(0,0,0,.28), 0 0 10px rgba(227,20,31,.18); transition: transform .12s, color .12s; }
 .menu .mbtns button::before { content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 3px; margin-top: -1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .12s; }
 .menu .mbtns button:hover:not(:disabled), .menu .mbtns button:focus-visible { color: #ff2a33; transform: translateX(6px); outline: none; animation: mglitch .32s steps(1) 1; }

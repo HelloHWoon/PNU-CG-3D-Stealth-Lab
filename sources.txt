@@ -4,10 +4,12 @@
 - three.js 0.187.0 — MIT — https://threejs.org — npm, 수정하지 않음
   - addons: RoundedBoxGeometry, BufferGeometryUtils.mergeGeometries (모양·지오메트리 합치기에만 사용)
 - Vite — MIT — https://vite.dev — 개발 서버·빌드
+- @fontsource/orbit 5.3.0 — SIL Open Font License 1.1 — https://fontsource.org/fonts/orbit — 글꼴 파일(woff2)을 npm으로 받아 빌드에 함께 넣음(인터넷 없이 동작), 수정하지 않음
 
 ## 참고한 공식 (코드에 [REF] 표시)
 - ACES 톤 매핑 근사: Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve" (2016) — src/render/shaders/composite.js
 - 인터리브드 그래디언트 노이즈: Jorge Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014) — src/render/shaders/volume.js
 
 ## 에셋
-- 없음 (모든 형태는 코드로 생성)
+- 글꼴 Orbit — 제작 JAMO(조수운), SIL Open Font License 1.1 — https://github.com/JAMO-TYPEFACE/Orbit — 화면 글자(메뉴·HUD 한글). 라이선스 전문은 node_modules/@fontsource/orbit/LICENSE
+- 그 밖의 형태는 모두 코드로 생성

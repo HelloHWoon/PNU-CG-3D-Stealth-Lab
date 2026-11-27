@@ -1,6 +1,7 @@
 // [MINE] 진입점: 렌더러·장면·파이프라인을 만들고, 입력을 규칙(game/test.js)에 넘기고, 매 프레임 갱신 → 렌더 → HUD.
 // 화면 상태(screen): 'loading' 스테이지 로딩 화면 / 'menu' 메인 메뉴(뒤에서 메뉴 방 연출) / 'game' 플레이 (11/27)
 //  스테이지 = 방 하나: 바꿀 때 이전 방의 메시·장치·레이저를 장면에서 빼고 해제 → 새 방을 만들고 → 해킹 모드 장면·감시 범위 지도를 다시 만듦
+import '@fontsource/orbit';   // 글꼴 Orbit (JAMO, OFL 1.1) — 11/27 본인 선택. 유니코드 구간별 woff2로 나뉘어 화면에 쓰인 글자 구간만 내려받음
 import './style.css';
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
