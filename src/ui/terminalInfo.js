@@ -2,7 +2,7 @@
 //  · 1인칭: 단말기를 바라보면(7 m 안, 직접 보임 — game/test.js aimTerminal) 단말기 화면 둘레 괄호 + 꼬리표 '관리실 문 열기 / 단말기 T-1'.
 //    2.6 m 안이면 [E], 멀면 '가까이'. 동시에 연결된 문 둘레에 청록 모서리 틀 + 이름(벽 너머면 점선, 화면 밖이면 가장자리 화살표)
 //    → 단말기를 누르기 전에 '이걸 누르면 저기가 열린다'를 화면 위치로 보여 줌
-//  · 해킹 모드(정보 층): 모든 단말기와 문에 작은 꼬리표 + 단말기 → 문 연결 점선 (벽 너머 포함)
+//  · 해킹 모드: 단말기도 조준 대상(스캔, level/terminals.js) — 11/27 본인 요청으로 처음 넣었던 '모든 단말기·문 꼬리표'는 없앰
 //  평소 화면 UI를 늘리지 않는 원칙(설계 기록 148번)에 맞춰, 1인칭에서는 '바라볼 때만' 나타남.
 //  화면 위치: 월드 → 카메라 투영(NDC) → CSS 픽셀 (W09 투영·뷰포트 변환), 크기 = 실제 크기 / (거리 · tan(시야각/2)) · (화면 높이/2)
 import * as THREE from 'three';
@@ -14,8 +14,6 @@ const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 function setHTML(el, s) { if (el._h !== s) { el._h = s; el.innerHTML = s; } }
 function setHidden(el, h) { if (el.hidden !== h) el.hidden = h; }
 
-/** 꼬리표가 화면 좌우 가장자리에서 잘리지 않게 (가운데 정렬 기준) */
-const clampX = (x, el) => { const w = (el.offsetWidth || 80) / 2 + 6; return Math.min(innerWidth - w, Math.max(w, x)); };
 /** 월드 점 → 화면 { x, y, front } (front = 카메라 앞) */
 function toScreen(p, cam) {
   v.copy(p).project(cam);
@@ -29,9 +27,6 @@ export class TerminalInfo {
     this.tpLabel = this.tp.querySelector('.tpl'); this.tpBox = this.tp.querySelector('.tpb');
     this.door = document.getElementById('tdoor');
     this.doorBox = this.door.querySelector('.fb'); this.doorTag = this.door.querySelector('.tg');
-    this.tags = document.getElementById('ttags');
-    this.links = document.getElementById('tlinks');
-    this.pool = [];
   }
 
   update(run, cam, { hack, dead }) {
@@ -39,7 +34,6 @@ export class TerminalInfo {
     const aim = !hack && !dead && run.mode === 'fp' && t?.type === 'terminal' ? t : null;
     this.prompt(run, cam, aim);
     this.doorFrame(run, cam, aim);
-    this.hackTags(run, cam, hack && run.hackMix > 0.9 && !dead);
   }
 
   // ---- 1인칭: 바라본 단말기의 괄호 + 꼬리표 ----
@@ -107,43 +101,5 @@ export class TerminalInfo {
     this.doorTag.classList.toggle('below', !!below);
     const tx = THREE.MathUtils.clamp(cxm, tw / 2 + 8, W - tw / 2 - 8);   // 화면 가장자리에서 잘리지 않게
     Object.assign(this.doorTag.style, { left: px(tx), top: px(Math.max(th + 8, below ? y1 + 6 : y0 - 6)) });
-  }
-
-  // ---- 해킹 모드: 모든 단말기·문 꼬리표 + 연결 점선 ----
-  tag(i) {
-    let el = this.pool[i];
-    if (!el) { el = document.createElement('div'); el.className = 'ttag'; this.tags.appendChild(el); this.pool[i] = el; }
-    return el;
-  }
-  hackTags(run, cam, on) {
-    if (!on) { for (const el of this.pool) setHidden(el, true); setHTML(this.links, ''); return; }
-    const room = run.room, D = run.doors;
-    let n = 0, lines = '';
-    const next = run.nextTerminal();
-    for (const T of room.terminals) {
-      v.copy(T.pos); v.y = 1.55;
-      const a = toScreen(v, cam), door = D.byId[T.opens];
-      const el = this.tag(n++), done = door && D.isOpen(door.id);
-      setHidden(el, !a.front);
-      if (!a.front) continue;
-      el.className = `ttag term${done ? ' done' : ''}${T === next ? ' next' : ''}`;
-      Object.assign(el.style, { left: px(clampX(a.x, el)), top: px(a.y) });
-      setHTML(el, `<b>${esc(T.short)}</b>${door ? ` → ${esc(door.name)}` : ''}${done ? ' <small>사용함</small>' : ''}`);
-      if (door && !done) {   // 단말기 → 문 연결 점선 (둘 다 카메라 앞일 때만)
-        const b = toScreen(door.center, cam);
-        if (b.front) lines += `<line x1="${a.x.toFixed(0)}" y1="${a.y.toFixed(0)}" x2="${b.x.toFixed(0)}" y2="${b.y.toFixed(0)}"/>`;
-      }
-    }
-    for (const d of D.list) {
-      v.copy(d.center); v.y += d.half.y + 0.25;
-      const a = toScreen(v, cam), el = this.tag(n++), open = D.isOpen(d.id);
-      setHidden(el, !a.front);
-      if (!a.front) continue;
-      el.className = `ttag door${open ? ' done' : ''}`;
-      Object.assign(el.style, { left: px(clampX(a.x, el)), top: px(a.y) });
-      setHTML(el, `${esc(d.name)} <small>${open ? d.verb.done : d.verb.closed}</small>`);
-    }
-    for (let i = n; i < this.pool.length; i++) setHidden(this.pool[i], true);
-    setHTML(this.links, lines);
   }
 }

@@ -8,8 +8,13 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const toBox = ([c, h]) => new THREE.Box3(V(c).sub(V(h)), V(c).add(V(h)));
 
 /** 상자 하나 → 지오메트리 (재질 번호를 정점 속성 aMat으로) */
-export function boxGeometry([c, h, mat, r = 0], edges = true) {
-  let g = r > 0 ? new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 2, r) : new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2);
+export function boxGeometry([c, h, mat, r = 0, shape = null], edges = true) {
+  let g;
+  if (shape === 'cylX' || shape === 'cylZ') {   // 원기둥 (차 바퀴): 반지름 = h[1], 축 방향 반길이 = h[0](cylX) / h[2](cylZ). 외곽선 없음
+    g = new THREE.CylinderGeometry(h[1], h[1], (shape === 'cylX' ? h[0] : h[2]) * 2, 18);
+    if (shape === 'cylX') g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2);
+    edges = false;
+  } else g = r > 0 ? new RoundedBoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2, 2, r) : new THREE.BoxGeometry(h[0] * 2, h[1] * 2, h[2] * 2);
   g.translate(c[0], c[1], c[2]);
   g = withMat(g, mat);
   if (!edges) return g;   // 바닥 칠 등: 상자 경계 0 → 외곽선·해킹 모드 테두리 없음
@@ -45,6 +50,7 @@ export function buildRoom(def) {
     goal: def.goal, tabHint: !!def.tabHint,   // 시험실 시작 제목 아래 목표 문장 / 해킹 모드 첫 사용 전 [Tab] 안내
     hacks: def.hacks ?? null,                 // 쓸 수 있는 해킹 (null = 전부, [] = 해킹 차단)
     bounds: def.bounds,
+    ceiling: def.ceiling ?? 4.6,              // 천장 높이 (감시 범위 지도: 이보다 높은 면 = 천장 윗면·벽 꼭대기는 뺌)
     geometry: mergeGeometries([...solid.map(b => boxGeometry(b)), ...(def.decals || []).map(b => boxGeometry(b)), ...(def.paint || []).map(b => boxGeometry(b, false))]),
     colliders: solid.map(toBox),
     doors: def.doors.map(d => ({ ...d, gateBox: toBox(d.gate ?? [d.panel[0], [d.panel[1][0], d.panel[1][1], Math.max(0.12, d.panel[1][2])]]) })),

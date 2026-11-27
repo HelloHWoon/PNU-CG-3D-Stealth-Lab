@@ -57,6 +57,7 @@ vec3 hackView(vec2 uv, float streak, vec3 v) {
   // 감시 범위 (분석한 장치만): 테두리보다 어둡게 — 빗금이 끊긴 자리가 사각지대
   vec3 cv = T(tCov, uv).rgb;
   col += vec3(1.0, 0.16, 0.07) * cv.r * 0.65 + vec3(0.65, 0.07, 0.04) * cv.g * 0.4 + vec3(1.0, 0.32, 0.16) * cv.b * 0.55;
+  col += vec3(0.12, 0.85, 1.0) * T(tCov, uv).a * 0.8;   // 스캔한 단말기 → 문 연결 경로 (청록 = 조작 가능한 것)
   return col;
 }
 #endif

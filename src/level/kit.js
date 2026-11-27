@@ -73,7 +73,8 @@ export function terminalAt(name, x, zc, { face = '+z', opens = null, short = nul
   return {
     props: [[...body, MAT.BLACK, 0.02], [...frame, MAT.BLACK, 0.01]],
     decals: [[...screen, MAT.CYAN]],
-    terminal: { name, short: short ?? name.replace(/^단말기\s*/, ''), pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], range: 2.6, opens },
+    terminal: { name, short: short ?? name.replace(/^단말기\s*/, ''), pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], range: 2.6, opens,
+      boxes: [body, frame, screen] },   // 해킹 모드에서 '고른 대상'으로 빛낼 대리 메시 모양
   };
 }
 
@@ -87,7 +88,7 @@ export function makeRoom({ xh, zh, exit, exitKind = 'laser', exitName, H = 4.6, 
   const all = [ex, ...parts];
   return {
     ...rest,
-    bounds: { x: [-xh, xh], z: [-zh, zh] },
+    bounds: { x: [-xh, xh], z: [-zh, zh] }, ceiling: H,
     shell: makeShell(xh, zh, exit, H),
     props: [...props, ...all.flatMap(p => p.props ?? [])],
     decals: [...decals, ...all.flatMap(p => p.decals ?? [])],
@@ -96,6 +97,33 @@ export function makeRoom({ xh, zh, exit, exitKind = 'laser', exitName, H = 4.6, 
     doors: all.filter(p => p.door).map(p => p.door),
     exit: { door: 'exit', box: exitBox(zh, exit) },
   };
+}
+
+// ---- 주차된 차 (11/27 본인 요청: 직사각형 → 간단한 차 모양 하나) ----
+// 모양: 보닛이 아주 짧은 소형 승합차(밴)형. 판정(충돌·빛)은 상자 2개: 차체(0.05~0.85 m, 길이 전체) + 실내(0.85~1.5 m) — 화면과 같은 상자
+//  세단형(보닛 0.9 m 이상)은 실내 앞 모서리가 뒤로 물러나 그 위로 감시 빛이 넘어옴 → '앞줄 차 바로 앞에 앉아 숨기'(1스테이지 ①)가 사라짐
+//  (tools/analyze-stage.mjs: 세단형 2가지 모두 '해킹 없는 길 없음'). 높이를 정하는 것은 실내 앞 모서리의 높이와 위치
+//  → 보닛 0.3 m · 실내 높이 1.5 m: 앉으면(표본점 최고 0.76 m) 숨고, 서면(1.3 m) 보임 — 설계 의도('서면 머리가 보임')와 같음
+//  실내 폭이 차체보다 좁으면(0.82) 붙여 세운 차 사이 틈이 0.85 m 위에서 16 → 36 cm로 벌어져 그 틈으로 빛이 샘 → 0.9
+// 그리기만 하는 것(외곽선 없음): 바퀴 4개(원기둥), 유리(검은 광택 얇은 판 4장)
+// along = 'z'(앞뒤가 z) | 'x', front = 앞(보닛) 방향 부호 (+1 / −1)
+export function car(x, z, { along = 'z', front = -1 } = {}) {
+  const L = 2.2, Wd = 0.92;                                    // 반길이, 반폭 (예전 상자 차와 같은 바닥 크기 4.4 × 1.84 m)
+  const at = (a, s, y) => along === 'z' ? [x + s, y, z + a] : [x + a, y, z + s];   // (길이 방향, 옆 방향, 높이) → 월드
+  const hs = (ha, hsd, hy) => along === 'z' ? [hsd, hy, ha] : [ha, hy, hsd];
+  const cab = -front * 0.15, cabL = 2.05, cabW = 0.9;         // 실내: 앞 보닛 0.3 m만 남기고 뒤 끝까지. 폭도 차체와 거의 같게(붙여 세운 차 사이 틈이 위에서 벌어지지 않게)
+  const props = [
+    [at(0, 0, 0.45), hs(L, Wd, 0.4), W, 0.14],                 // 차체
+    [at(cab, 0, 1.175), hs(cabL, cabW, 0.325), W, 0.2],        // 실내 0.85~1.5 m
+  ];
+  const wheel = (a, sd) => [at(a, sd, 0.32), hs(0.11, 0.11, 0.32), MAT.BLACK, 0, along === 'z' ? 'cylX' : 'cylZ'];
+  const glass = [
+    [at(cab + front * 0.45, cabW + 0.005, 1.22), hs(1.3, 0.006, 0.17), MAT.BLACK],     // 옆 유리 (오른쪽·왼쪽, 앞쪽으로 치우침)
+    [at(cab + front * 0.45, -(cabW + 0.005), 1.22), hs(1.3, 0.006, 0.17), MAT.BLACK],
+    [at(cab + front * (cabL + 0.004), 0, 1.2), hs(0.006, 0.68, 0.2), MAT.BLACK],     // 앞 유리
+    [at(cab - front * (cabL + 0.004), 0, 1.24), hs(0.006, 0.6, 0.15), MAT.BLACK],    // 뒤 유리
+  ];
+  return { props, paint: [wheel(1.4, 0.86), wheel(1.4, -0.86), wheel(-1.4, 0.86), wheel(-1.4, -0.86), ...glass] };
 }
 
 // ---- 바닥 칠 (주차선 등): 바닥 위 2 mm 얇은 판, 충돌·판정에 안 들어감 ----

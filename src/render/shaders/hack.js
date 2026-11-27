@@ -89,8 +89,9 @@ uniform float uRange;
 uniform mat4 uVP;                // 이번 방향의 그림자 맵 카메라
 uniform sampler2DShadow uShadow;
 uniform float uBias;
+uniform float uMaxY;             // 이보다 높은 면(천장 윗면·벽 꼭대기 = 방 바깥)은 뺌 — 방의 천장 높이 (11/27: 4.2 고정 → 방마다. 천장 3.2 m 방에서 천장 윗면 3.7 m가 '가장 높은 면'이 되어 감시 범위가 안 보이던 버그)
 void main() {
-  if (vN.y < 0.7 || vW.y > 4.2) discard;                     // 위를 보는 면만, 천장 윗면·벽 꼭대기(방 바깥)는 제외
+  if (vN.y < 0.7 || vW.y > uMaxY) discard;                     // 위를 보는 면만, 천장 윗면·벽 꼭대기(방 바깥)는 제외
   vec3 p = vW + vec3(0.0, 0.03, 0.0);
   vec3 d = p - uPos; float dist = length(d);
   float cone = dist > uRange ? 0.0 : smoothstep(uCos.y, uCos.x, dot(d / dist, uDir));
@@ -121,13 +122,14 @@ uniform float uHatch;            // 빗금 촘촘함 (1 m당 줄)
 uniform sampler2D tDepth;        // 사전 패스 깊이 (반해상도)
 uniform vec2 uRes;
 uniform vec2 uNearFar;
+uniform float uMaxY;
 float linZ(float d) { float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
 void main() {
   vec4 m = texture(tCovMap, (vW.xz - uMin) / uSize);
   float cov = max(max(m.r * uCovMask.x, m.g * uCovMask.y), m.b * uCovMask.z);
   float fcv = fwidth(cov);
   float q = (vW.x + vW.z) * uHatch, fq = fwidth(q);                 // 미분은 분기 전에
-  if (vN.y < 0.7 || vW.y > 4.2 || vW.y < m.a - 0.08) discard;      // 위를 보는 면 중 지도에 담긴 가장 높은 면만 (상자 밑 바닥·천장 윗면 제외)
+  if (vN.y < 0.7 || vW.y > uMaxY || vW.y < m.a - 0.08) discard;      // 위를 보는 면 중 지도에 담긴 가장 높은 면만 (상자 밑 바닥·천장 윗면 제외)
   float edge = 1.0 - smoothstep(0.0, fcv * 1.5 + 1e-4, abs(cov - 0.5));   // 범위 경계선 (값이 0.5를 지나는 곳)
   float hatch = smoothstep(0.36 - fq, 0.36 + fq, abs(fract(q) - 0.5));
   float v = max(hatch * smoothstep(0.3, 0.6, cov) * 0.7, edge);
@@ -158,4 +160,35 @@ precision highp float;
 in vec3 vW;
 in vec3 vN;
 out vec4 fragColor;
-void main() { if (vN.y < 0.7 || vW.y > 4.2) discard; fragColor = vec4(0.0); }`;
+uniform float uMaxY;
+void main() { if (vN.y < 0.7 || vW.y > uMaxY) discard; fragColor = vec4(0.0); }`;
+
+// 단말기 연결 경로 (11/27 본인 요청: 스캔한 단말기가 여는 문까지 바닥에 선) — covRT의 A 채널, 합성에서 청록(조작 가능한 것의 색)
+//  흐르는 화살표 무늬: fract(거리·1.4 − 시간·1.2 + |가로 위치|·0.35) — 가장자리가 뒤로 밀려 '>' 모양이 되고 문 쪽으로 흘러감
+//  깊이 검사 없이 그리고 사전 패스 깊이와 비교해 벽 너머 부분은 흐리게 (감시 범위 빗금과 같은 방법)
+export const termPathVert = /* glsl */`
+in float aDist;
+in float aSide;
+out float vD;
+out float vS;
+void main() { vD = aDist; vS = aSide; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`;
+export const termPathFrag = /* glsl */`
+precision highp float;
+in float vD;
+in float vS;
+out vec4 fragColor;
+uniform sampler2D tDepth;
+uniform vec2 uRes;
+uniform vec2 uNearFar;
+uniform float uTime;
+float linZ(float d) { float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
+void main() {
+  float a = abs(vS);
+  float chev = fract(vD * 1.4 - uTime * 1.2 + a * 0.35);
+  float arrow = 1.0 - smoothstep(0.22, 0.32, chev);
+  float edge = smoothstep(0.72, 0.92, a);
+  float v = max(0.3, max(arrow, edge * 0.6));
+  float zf = linZ(gl_FragCoord.z), zs = linZ(texture(tDepth, gl_FragCoord.xy / uRes).r);
+  bool hidden = zf > zs * 1.04 + 0.12;
+  fragColor = vec4(0.0, 0.0, 0.0, v * (hidden ? 0.4 : 1.0));
+}`;

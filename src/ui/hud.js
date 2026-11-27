@@ -61,7 +61,7 @@ export class Hud {
         document.exitPointerLock?.();
       }
       if (ev.type === 'clear') {
-        const an = run.targets().filter(t => t.dev.analyzed).length, all = run.targets().length;
+        const an = run.devices.targets().filter(t => t.dev.analyzed).length, all = run.devices.targets().length;
         this.big('clear', { k: room.id, t: '시험 통과',
           s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`,
           h: `[Enter] ${run.after ?? '메인 화면으로'} · [R] 다시 하기` });
@@ -87,7 +87,7 @@ export class Hud {
       this.big('detected', { t: '발각', s: `<span class="m">${esc(run.deathWho ?? '')}</span> 에게 들킴` });
 
     // 해킹 모드 = 정보 층
-    const H = run.hack, an = run.targets().filter(t => t.dev.analyzed).length, all = run.targets().length;
+    const H = run.hack, an = run.devices.targets().filter(t => t.dev.analyzed).length, all = run.devices.targets().length;
     setText(e.hackTag, `해킹 모드 · 세상 시간 ×${run.clock.scale.toFixed(2)}`);
     setText(e.hRoom, `${room.id} · ${room.title}`);
     // 목표: 다음에 쓸 단말기 → 그 단말기가 여는 문 (다 열었으면 출구로)

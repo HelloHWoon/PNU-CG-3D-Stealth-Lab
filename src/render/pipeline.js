@@ -12,7 +12,7 @@ import { fsVert } from './shaders/fullscreen.js';
 import { ssaoFrag, blur4Frag } from './shaders/ssao.js';
 import { volumeFrag } from './shaders/volume.js';
 import { compositeFrag } from './shaders/composite.js';
-import { edgeVert, edgeFrag, targetVert, targetFrag, covGenVert, covGenFrag, covGenDepthFrag, covVert, covFrag, coneLineVert, coneLineFrag } from './shaders/hack.js';
+import { edgeVert, edgeFrag, targetVert, targetFrag, covGenVert, covGenFrag, covGenDepthFrag, covVert, covFrag, coneLineVert, coneLineFrag, termPathVert, termPathFrag } from './shaders/hack.js';
 
 // 레이어: WORLD = 모든 카메라, BODY = 플레이어 몸(감시 카메라 화면·그림자에만), HAND = 1인칭 장치(1인칭 화면에만)
 export const LAYER = { WORLD: 0, BODY: 1, HAND: 2 };
@@ -127,8 +127,11 @@ export class Pipeline {
     // 해킹 모드: 분석한 감시 카메라의 감시 범위 (지도에서 읽어 바닥 빗금·경계선, 벽 너머 포함) + 선(원뿔 모선·드론 경로) → covRT
     this.covMap = null;          // 감시 범위 지도 (buildCoverageMap에서 만듦)
     this.covMat = mat(covVert, covFrag, { ...MAXB, uniforms: { tCovMap: { value: null }, uMin: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
-      uCovMask: { value: new THREE.Vector3() }, uHatch: { value: CONFIG.hack.covHatch }, tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() } } });
+      uCovMask: { value: new THREE.Vector3() }, uHatch: { value: CONFIG.hack.covHatch }, tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() },
+      uMaxY: { value: 4.2 } } });
     this.lineMat = mat(coneLineVert, coneLineFrag, { ...MAXB });
+    // 스캔한 단말기의 연결 경로 (바닥 띠, level/terminals.js가 메시를 만들고 이 재질을 씀)
+    this.ribbonMat = mat(termPathVert, termPathFrag, { ...MAXB, uniforms: { tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uTime: { value: 0 } } });
     this.hackLines = null;      // hack/coverage.js의 HackLines (main.js가 넣어 줌)
     this.hackTargets = []; this.staticMesh = null;
     this.screenW = this.screenH = 1;
@@ -202,7 +205,8 @@ export class Pipeline {
     r.render(sm, cam); sm.material = keep;
     for (const m of this.hackExtra ?? []) if (m.visible && m.position.lengthSq() === 0) { const k = m.material; m.material = this.edgeMat; r.render(m, cam); m.material = k; }   // 닫혀 멈춘 문만(움직이면 구운 경계와 어긋남)
     if (!view.noTargets) for (const t of this.hackTargets) {
-      t.hackMat.uniforms.uSel.value = t.sel ? 1 : 0; t.hackMat.uniforms.uAvail.value = t.avail;
+      if (t.hackOnlySel && !t.sel) continue;   // 단말기: 테두리는 레벨 메시에 이미 있고, 고른 때만 밝게
+      t.hackMat.uniforms.uSel.value = t.sel ? 1 : 0; t.hackMat.uniforms.uAvail.value = t.hackOnlySel ? 0 : t.avail;
       const swapped = [];
       t.group.traverse(o => { if (o.isMesh && o.visible) { swapped.push([o, o.material]); o.material = t.hackMat; } });
       r.render(t.group, cam);
@@ -211,7 +215,8 @@ export class Pipeline {
     // 감시 범위·선: 분석한 것이 하나라도 있을 때만 (없으면 빈 covRT)
     r.setRenderTarget(this.covRT); r.clear();
     const cm = view.covMask || [], lines = this.hackLines?.count > 0;
-    if ((cm.some(Boolean) && this.covMap) || lines) {
+    const paths = view.noTargets ? [] : this.hackTargets.filter(t => t.path && t.dev.analyzed);   // 스캔한 단말기의 연결 경로
+    if ((cm.some(Boolean) && this.covMap) || lines || paths.length) {
       if (this.covMap && cm.some(Boolean)) {
         const cu = this.covMat.uniforms;
         cu.tCovMap.value = this.covMap.texture; cu.uCovMask.value.set(cm[0] ? 1 : 0, cm[1] ? 1 : 0, cm[2] ? 1 : 0);
@@ -219,6 +224,11 @@ export class Pipeline {
         sm.material = this.covMat; r.render(sm, cam); sm.material = keep;
       }
       if (lines) { this.lineMesh ??= new THREE.LineSegments(this.hackLines.geometry, this.lineMat); this.lineMesh.frustumCulled = false; r.render(this.lineMesh, cam); }
+      if (paths.length) {
+        const ru = this.ribbonMat.uniforms;
+        ru.tDepth.value = this.preRT.depthTexture; ru.uRes.value.set(this.w, this.h); ru.uNearFar.value.set(cam.near, cam.far); ru.uTime.value = performance.now() / 1000;
+        for (const t of paths) r.render(t.path, cam);
+      }
     }
   }
 
@@ -227,7 +237,7 @@ export class Pipeline {
    * cams: [{ slot(빛 번호), pos, baseDir, sweep(라디안, 좌우 진폭), inner, outer(도), range }]
    * 각도를 steps개로 나눠: 그 방향 그림자 맵(정적 레벨만) → 위에서 본 지도에 원뿔 × 그림자를 최댓값으로 누적
    */
-  buildCoverageMap(staticMesh, cams, texel = 0.05) {
+  buildCoverageMap(staticMesh, cams, { texel = 0.05, maxY = 4.2 } = {}) {
     const r = this.r, geo = staticMesh.geometry;
     geo.computeBoundingBox();
     const bb = geo.boundingBox, min = new THREE.Vector2(bb.min.x, bb.min.z), size = new THREE.Vector2(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
@@ -235,7 +245,8 @@ export class Pipeline {
     this.covMap?.dispose();
     this.covMap = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true });
     this.covMap.texture.minFilter = this.covMap.texture.magFilter = THREE.LinearFilter;
-    const U = { uMin: { value: min }, uSize: { value: size } };
+    const U = { uMin: { value: min }, uSize: { value: size }, uMaxY: { value: maxY } };   // maxY: 방 천장 높이 아래 면만 (천장 윗면 제외)
+    this.covMat.uniforms.uMaxY.value = maxY;
     const depthM = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: covGenVert, fragmentShader: covGenDepthFrag, uniforms: U, colorWrite: false, side: THREE.DoubleSide });
     const genM = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: covGenVert, fragmentShader: covGenFrag, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendEquationAlpha: THREE.MaxEquation, transparent: true, depthWrite: false, depthFunc: THREE.EqualDepth,

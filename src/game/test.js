@@ -27,6 +27,7 @@ const INFO_RANGE = 7;   // 단말기 정보를 보여 주는 거리 (m). [E]는 
 export class TestRun {
   constructor({ room, devices, doors, player, clock, scene, staticMesh }) {
     Object.assign(this, { room, devices, doors, player, clock, scene, staticMesh });
+    this.terms = [];
     this.mode = 'fp';            // 'fp' 1인칭 | 'hack' 해킹 모드 | 'dead' 발각 연출 중 | 'over' 게임 오버 화면 | 'clear' 통과
     this.death = null;           // 발각 연출 (game/death.js)
     this.safe = false;           // 광과민성 보호 (옵션)
@@ -52,8 +53,8 @@ export class TestRun {
     return { hatch: lights.map(cam), cones: lights.map(cam), paths: lights.map(drone) };
   }
   /** 다른 방으로 바꿈 (스테이지 로드). 진행 기록(발각 횟수 등)은 그대로 */
-  setStage({ room, devices, doors, staticMesh }) {
-    Object.assign(this, { room, devices, doors, staticMesh });
+  setStage({ room, devices, doors, staticMesh, terms = [] }) {
+    Object.assign(this, { room, devices, doors, staticMesh, terms });   // terms = 단말기 스캔 대상 (level/terminals.js)
     this.mode = 'fp'; this.target = null; this.hackMix = 0; this.expoBy = []; this.death = null;
     this.doors.reset(); this.hack.reset();
   }
@@ -64,7 +65,8 @@ export class TestRun {
   /** 다음에 쓸 단말기 (데이터 순서대로, 연결된 문이 아직 안 열린 첫 단말기). 다 열었으면 null = 출구로 */
   nextTerminal() { return this.room.terminals.find(t => t.opens && !this.doors.isOpen(t.opens)) ?? null; }
   exitOpen() { return this.doors.isOpen(this.room.exit.door); }
-  targets() { return this.devices.targets(); }
+  /** 해킹 모드 조준 대상: 감시 장치 + 단말기(스캔, 11/27). 분석 개수 등 '감시 장치만'은 devices.targets() */
+  targets() { return this.terms?.length ? [...this.devices.targets(), ...this.terms] : this.devices.targets(); }
 
   /** 새 게임·이어하기: saved = 저장된 진행(이어하기) 또는 null(새 게임). 이미 하던 판이 있어도 처음부터 */
   start(saved = null) {
@@ -111,6 +113,7 @@ export class TestRun {
   selectHack(step) { if (this.mode !== 'hack' || !this.target) return; const n = HACK_ORDER.length; this.hackSel = ((this.hackSel + step) % n + n) % n; }
   applyHack(id) {
     const t = this.target; if (!t || this.mode !== 'hack') return;
+    if (t.kind === 'terminal') { this.say(`${t.term.short}: 단말기 접속은 1인칭에서 [E] (${t.term.range} m 안)`); return; }
     const r = this.hack.apply(id, t, this.hackCtx());
     if (r.ok) { this.say(`${t.name} — ${r.stats ? `${r.stats.duration}초 강제 종료` : '해킹'}`); this.burst = Math.max(this.burst, 0.6); }
     else this.say(`${t.name}: ${r.reason}`);
@@ -216,7 +219,10 @@ export class TestRun {
       for (const t of T) {
         if (t !== this.target || t.dev.analyzed) { if (t !== this.target) t.dev.aimT = 0; continue; }
         t.dev.aimT = (t.dev.aimT ?? 0) + dt;
-        if (t.dev.aimT >= CONFIG.hack.analyzeTime) { t.dev.analyzed = true; this.say(`${t.name} 분석 완료 — 해킹 모드에서 감시 범위 표시`); }
+        if (t.dev.aimT >= CONFIG.hack.analyzeTime) {
+          t.dev.analyzed = true;
+          this.say(t.kind === 'terminal' ? `${t.term.short} 스캔 완료 — 해킹 모드에서 ${t.door.name}까지 연결 경로 표시` : `${t.name} 분석 완료 — 해킹 모드에서 감시 범위 표시`);
+        }
       }
     }
     else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' ? this.aimTerminal(fpCam) : null; }

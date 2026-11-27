@@ -5,6 +5,7 @@
 //  · 틀 크기: 대상 반지름이 화면에서 차지하는 픽셀 = r / (거리 · tan(시야각/2)) · (화면 높이/2)
 //  · 대상이 바뀌면 틀이 크게 열렸다 맞춰지고, 두 창이 틀에서 바깥쪽으로 펼쳐짐(CSS 애니메이션, 약 0.3초)
 // 해킹 목록은 hack/defs.js의 HACK_ORDER 순서 그대로 — 해킹 종류가 늘면 여기는 고칠 필요 없음.
+// 단말기(11/27 스캔): 정보 창만(연결된 문·접속 거리·스캔 진행), 해킹 창 없음, 틀·선은 청록(조작 가능한 것의 색)
 import * as THREE from 'three';
 import { HACKS, HACK_ORDER } from '../hack/defs.js';
 import { CONFIG } from '../config.js';
@@ -24,6 +25,19 @@ export class HackPanel {
     this.lastId = null; this.lastInfo = ''; this.lastHacks = '';
   }
   hide() { for (const el of this.els) el.hidden = true; this.lastId = null; }
+  /** 단말기 정보 창: 연결된 문과 상태, 거리, 접속 방법, 스캔(0.5초 조준 유지 → 완료되면 바닥에 연결 경로) */
+  termInfo(run, t, dist) {
+    const T = t.term, d = t.door, open = run.doors.isOpen(d.id), near = dist <= T.range;
+    const info = `<div class="cap"><span>대상 정보</span></div>`
+      + `<div class="hd"><b>${esc(T.short)}</b><span>${esc(t.label)}</span></div>`
+      + `<div class="kv"><span>연결</span><em class="on">${esc(d.name)}</em></div>`
+      + `<div class="kv"><span>상태</span><em class="${open ? 'on' : ''}">${open ? d.verb.done : d.verb.closed}</em></div>`
+      + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
+      + `<div class="kv"><span>접속</span><em class="${near ? 'on' : ''}">${near ? '1인칭에서 [E]' : `${T.range} m 안에서 [E]`}</em></div>`
+      + (t.dev.analyzed ? `<div class="kv"><span>스캔</span><em class="on">완료 · 바닥에 연결 경로</em></div>`
+        : `<div class="kv"><span>스캔</span><em>스캔 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
+    if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
+  }
 
   update(run, cam) {
     const t = run.mode === 'hack' ? run.target : null;
@@ -40,8 +54,10 @@ export class HackPanel {
       for (const el of this.els) { el.classList.remove('open'); void el.offsetWidth; el.classList.add('open'); }
       this.lastId = t.id; this.lastInfo = this.lastHacks = ''; this.fresh = true;
     }
-    for (const el of this.els) el.hidden = false;
-    this.box.classList.toggle('dim', !t.reachable);
+    const term = t.kind === 'terminal';
+    for (const el of this.els) { el.hidden = false; el.classList.toggle('term', term); }
+    if (term) { this.hacks.hidden = true; this.lineR.hidden = true; }
+    this.box.classList.toggle('dim', !term && !t.reachable);
     Object.assign(this.box.style, { left: `${x - rpx}px`, top: `${y - rpx}px`, width: `${rpx * 2}px`, height: `${rpx * 2}px` });
 
     // 왼쪽 = 정보 창, 오른쪽 = 해킹 창. 화면 밖으로 나가면 가장자리에 붙임
@@ -54,6 +70,7 @@ export class HackPanel {
     Object.assign(this.lineL.style, { left: `${Math.min(lx0, lx1)}px`, top: `${y}px`, width: `${Math.max(0, lx1 - lx0)}px` });
     Object.assign(this.lineR.style, { left: `${Math.min(rx0, rx1)}px`, top: `${y}px`, width: `${Math.max(0, rx1 - rx0)}px` });
 
+    if (term) { this.termInfo(run, t, dist); return; }
     // 정보 창 (왼쪽)
     const w = run.clock.world, off = t.dev.offUntil > w;
     const remain = off ? t.dev.offUntil - w : 0;
