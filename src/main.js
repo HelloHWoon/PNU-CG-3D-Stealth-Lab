@@ -128,6 +128,14 @@ document.getElementById('over').addEventListener('click', (e) => {
 renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
 // 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청, sfx/ui_click.ogg)
 document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button')) sound.play('click'); });
+// 버튼에 마우스를 올리는 소리 (11/27 본인 요청, sfx/ui_hover.ogg): 버튼에 들어올 때 한 번(버튼 안 글자 사이를 움직일 때는 안 남), 누를 수 없는 버튼은 없음, 40 ms 안에 겹치지 않게
+let lastHover = 0;
+document.addEventListener('mouseover', (e) => {
+  const b = e.target.closest('.menu button, #over button');
+  if (!b || b.disabled || b.contains(e.relatedTarget)) return;
+  const now = performance.now(); if (now - lastHover < 40) return;
+  lastHover = now; sound.play('hover');
+});
 
 // ---------------- 메뉴·옵션·저장 ----------------
 // 새 게임 / 이어하기(저장된 진행) / 옵션. 게임 중 Esc(마우스 잠금 풀림) → 일시 정지 메뉴, 이어하기 = 돌아가기

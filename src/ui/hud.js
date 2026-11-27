@@ -56,7 +56,8 @@ export class Hud {
         : { t: `${ev.door} ${ev.done}`, s: `<span class="m">${esc(ev.term)}</span>` }, 1.8);
       if (ev.type === 'over') {
         // 게임 오버: 큰 '발각' 아래 재시작 버튼. 버튼을 누를 수 있게 마우스 잠금을 풂
-        setHTML(e.over, `<button type="button">재시작</button><br><span class="dim">Enter / Space / R</span>`);
+        setHTML(e.over, `<button type="button" data-act="restart">재시작</button><br><span class="dim">Enter / Space / R</span>`);
+        e.over.classList.remove('clear');
         setHidden(e.over, false);
         document.exitPointerLock?.();
       }
@@ -65,8 +66,12 @@ export class Hud {
         const an = run.devices.targets().filter(t => t.dev.analyzed).length, all = run.devices.targets().length;
         this.big('clear', { k: room.id, t: '시험 통과',
           s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`,
-          h: `[Enter] ${run.after ?? '메인 화면으로'} · [R] 다시 하기` });
+          h: '' });
         e.big.classList.toggle('dark', this.clearDark);
+        // 통과 화면 버튼 (11/27: 키만 있었음) — 누를 수 있게 마우스 잠금을 풂. 키 Enter / R도 그대로
+        setHTML(e.over, `<button type="button" data-act="next">${esc(run.after ?? '메인 화면으로')}</button> <button type="button" data-act="retry" class="sub">다시 하기</button><br><span class="dim">Enter / R</span>`);
+        e.over.classList.add('clear'); e.over.classList.toggle('dark', this.clearDark); setHidden(e.over, false);
+        document.exitPointerLock?.();
       }
     }
     this.flashT -= dt; if (this.flashT < 0) e.msg.style.opacity = 0;

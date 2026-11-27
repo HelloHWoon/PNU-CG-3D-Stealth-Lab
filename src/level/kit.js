@@ -79,7 +79,7 @@ export function elevatorExit(id, name, zh, [x0, x1], H, doorH = 2.4) {
                { panel: [[cx + hw / 2, ph, z], [hw / 2, ph, 0.04]], move: [hw + 0.02, 0, 0] }] },  // 오른쪽 판 → 오른쪽 벽 속으로
     // 승강로 앞 벽 안쪽의 가는 청록 줄 (0.7 m 간격): 칸이 올라갈 때 열린 앞쪽으로 아래로 지나가며 '올라간다'를 보여 줌 (흰 벽만으로는 움직임이 안 보였음)
     decals: Array.from({ length: Math.floor((Ht - 3.0) / 0.7) }, (_, i) => [[cx, 2.9 + i * 0.7, zf - 0.006], [sx, 0.022, 0.006], MAT.CYAN]),
-    elevator: { cx, zc, sx: sx - 0.03, hd: hd - 0.03, h: 2.5, rise: 8.0 },              // 칸 (안쪽 폭·깊이 반, 천장 높이, 올라가는 높이)
+    elevator: { cx, zc, sx: sx - 0.03, hd: hd - 0.03, h: 2.5, rise: 6.5 },   // 3.5초 동안 6.5 m (2차 4.5초·8 m와 비슷한 빠르기)              // 칸 (안쪽 폭·깊이 반, 천장 높이, 올라가는 높이)
     exitBox: [[cx, 1.5, zc - 0.15], [sx - 0.1, 2.0, hd - 0.25]],                       // 칸 안쪽 (문턱을 넘어 0.3 m 들어서면 통과)
     doorH,
   };
