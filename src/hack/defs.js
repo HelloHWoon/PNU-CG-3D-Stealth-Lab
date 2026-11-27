@@ -16,7 +16,7 @@ export const HACKS = {
     stats: { duration: 6 },
     apply(target, stats, ctx) {
       const until = ctx.world + stats.duration;
-      target.dev.offUntil = until;
+      target.dev.offUntil = until; target.dev.offDur = stats.duration;   // 지속 시간 원형 타이머(ui/hackTimers.js)가 남은 비율을 계산
       return { until };
     },
     /** 이미 꺼져 있으면 다시 걸 필요 없음 */

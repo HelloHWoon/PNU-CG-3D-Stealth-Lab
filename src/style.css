@@ -139,6 +139,21 @@ body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }
 
 /* 감시 장치마다 노출 게이지 (장치 위 0.5 m에 투영). 흰 공간에서는 검은 틀 + 빨강, 해킹 모드에서는 밝은 틀 + 주황빨강 */
 #gauges { left: 0; top: 0; }
+/* 해킹 지속 시간 원형 타이머 (11/27): 꺼진 장치 위치. 원이 12시부터 시계 방향으로 사라지고 가운데 남은 시간 */
+#htimers { left: 0; top: 0; }
+.htimer { position: absolute; left: 0; top: 0; width: 52px; height: 52px; will-change: transform; animation: htIn .2s ease-out both; }
+.htimer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.htimer .tr { fill: rgba(255,255,255,.72); stroke: rgba(20,20,20,.18); stroke-width: 4; }
+.htimer .ar { fill: none; stroke: var(--ink); stroke-width: 4; }
+.htimer .n { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 14px; color: var(--ink); letter-spacing: .02em; }
+.htimer .nm { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 3px; white-space: nowrap; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; color: var(--ink); background: rgba(255,255,255,.75); padding: 0 4px; }
+.htimer.low .ar { stroke: var(--red); } .htimer.low .n { color: var(--red); }
+body.hack .htimer .tr { fill: rgba(20,4,3,.72); stroke: rgba(255,106,61,.25); }
+body.hack .htimer .ar { stroke: #ff6a3d; } body.hack .htimer .n { color: #f3e6e2; }
+body.hack .htimer .nm { color: #f3e6e2; background: rgba(20,4,3,.7); }
+body.hack .htimer.low .ar { stroke: #ff2d38; }
+@keyframes htIn { from { opacity: 0; transform-origin: center; } to { opacity: 1; } }
+body.dead .htimer { display: none; }
 .gauge { position: absolute; left: 0; top: 0; width: 64px; display: grid; justify-items: center; gap: 2px; will-change: transform; }
 .gauge .nm { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: var(--ink); background: rgba(255,255,255,.75); padding: 0 4px; }
 .gauge .gb { width: 64px; height: 6px; background: rgba(255,255,255,.75); outline: 1px solid rgba(0,0,0,.55); }
@@ -197,13 +212,15 @@ body.safe #big.anim, body.safe #big.anim .bt::after { animation: none; }
 .menu .mtitle span { font: 600 11px var(--mono); letter-spacing: .3em; color: var(--mred); opacity: .75; min-height: 1em; }
 .menu .mbtns { display: grid; gap: 2px; justify-items: start; }
 .menu .mbtns button { position: relative; font: 400 clamp(26px, 3.4vw, 36px) var(--font); letter-spacing: .08em; padding: 4px 0 4px 22px; background: none; color: var(--mred); border: 0; cursor: pointer; text-align: left;
-  text-shadow: 0 1px 0 rgba(0,0,0,.28), 0 0 10px rgba(227,20,31,.18); transition: transform .12s, color .12s; }
+  text-shadow: 0 1px 0 rgba(0,0,0,.28), 0 0 10px rgba(227,20,31,.18); transition: padding-left .12s, color .12s; }
 .menu .mbtns button::before { content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 3px; margin-top: -1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .12s; }
-.menu .mbtns button:hover:not(:disabled), .menu .mbtns button:focus-visible { color: #ff2a33; transform: translateX(6px); outline: none; animation: mglitch .32s steps(1) 1; }
+/* 11/27 버그 수정: 예전엔 버튼 자체를 6 px 옮기고(transform) 지직거림 중에 잘라 냈는데(clip-path), 둘 다 '마우스가 버튼 위에 있는가' 판정 영역까지
+   바꿔서 커서가 가장자리에 있으면 호버가 풀렸다 다시 걸리며 지직거림이 계속 반복됨 → 왼쪽 끝은 그대로 두고 안쪽 여백만 늘리고, 지직거림은 글자 그림자로만 */
+.menu .mbtns button:hover:not(:disabled), .menu .mbtns button:focus-visible { color: #ff2a33; padding-left: 28px; outline: none; animation: mglitch .32s steps(1) 1; }
 .menu .mbtns button:hover:not(:disabled)::before, .menu .mbtns button:focus-visible::before { transform: scaleX(1); }
 .menu .mbtns button:disabled { opacity: .32; cursor: not-allowed; }
 /* 고를 때 한 번 짧게 어긋남 (가로 2~3 px, 0.3초) */
-@keyframes mglitch { 0% { text-shadow: -3px 0 rgba(0,0,0,.35), 2px 0 rgba(255,60,60,.55); } 34% { text-shadow: 2px 0 rgba(0,0,0,.35), -2px 0 rgba(255,60,60,.55); clip-path: inset(10% 0 45% 0); } 60% { clip-path: none; text-shadow: 0 1px 0 rgba(0,0,0,.28); } 100% { } }
+@keyframes mglitch { 0% { text-shadow: -3px 0 rgba(0,0,0,.35), 2px 0 rgba(255,60,60,.55); } 34% { text-shadow: 2px 0 rgba(0,0,0,.35), -2px 0 rgba(255,60,60,.55), 0 -2px 0 rgba(255,255,255,.4); } 60% { text-shadow: -1px 0 rgba(0,0,0,.3), 1px 0 rgba(255,60,60,.4); } 100% { } }
 .menu .mnote { min-height: 1.2em; font-size: 12.5px; font-weight: 700; color: var(--mred); text-shadow: 0 1px 2px rgba(0,0,0,.25); max-width: 420px; }
 .menu .mhelp { position: absolute; left: clamp(20px, 7vw, 120px); bottom: 22px; max-width: min(620px, calc(100vw - 40px)); font-size: 12px; line-height: 1.85; color: #eee; background: rgba(12, 6, 6, .62); padding: 8px 12px; border-left: 2px solid var(--mred); pointer-events: auto; }
 .menu kbd { font-family: var(--mono); font-size: 11.5px; background: rgba(255,255,255,.14); padding: 0 5px; border-radius: 2px; }

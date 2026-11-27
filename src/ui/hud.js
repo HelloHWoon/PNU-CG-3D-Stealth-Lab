@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { HackPanel } from './hackPanel.js';
 import { ExpoGauges } from './expoGauges.js';
+import { HackTimers } from './hackTimers.js';
 const $ = (id) => document.getElementById(id);
 const v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -23,6 +24,7 @@ export class Hud {
     this.flashT = 0; this.bigEnd = 0; this.bigKind = null;
     this.panel = new HackPanel();
     this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
+    this.timers = new HackTimers();   // 해킹으로 꺼진 장치의 남은 시간 (원형 타이머)
     this.el = Object.fromEntries(['over', 'msg', 'tprompt', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big']
       .map(k => [k, $(k)]));
     const b = this.el.big;
@@ -119,6 +121,7 @@ export class Hud {
     e.reticle.classList.toggle('on', !!(hack && t));
     this.panel.update(run, cam);   // 해킹 모드: 대상 틀·정보 창
     this.gauges.update(run, lights, cam);   // 장치별 노출 게이지
+    this.timers.update(run, cam);
     setHidden(e.perf, perfText == null);
     if (perfText != null) setText(e.perf, perfText);
   }
