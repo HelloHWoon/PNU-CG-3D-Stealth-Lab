@@ -26,6 +26,7 @@ import { HackLines } from './hack/coverage.js';
 import { MenuCinematic } from './menu/cinematic.js';
 import { Loading } from './ui/loading.js';
 import { StageIntro } from './game/intro.js';
+import { Sound } from './audio/sound.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -71,6 +72,7 @@ const robot = makeRobot(scene, fpCam, mk);
 run = new TestRun({ room, devices, doors, player, clock, scene, staticMesh });
 const hackLines = new HackLines(); pipe.hackLines = hackLines;   // 해킹 모드: 분석한 카메라의 원뿔 모선, 분석한 드론의 순찰 경로
 const hud = new Hud();
+const sound = new Sound();   // 효과음 (11/27): 규칙의 소리 신호(run.sfx)·노출 게이지·걸음을 소리로
 const loading = new Loading();
 // 메뉴 연출용 카메라: 손 장치(HAND)·로봇 몸(BODY) 레이어를 켜지 않음
 const menuCam = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
@@ -94,7 +96,7 @@ addEventListener('keydown', (e) => {
   if (run.mode === 'clear' && run.elev && !run.elev.done) { run.skipElevator(); return; }   // 엘리베이터 연출 중: 아무 키로 건너뛰기
   if (run.mode === 'clear') {   // 시험 통과: Enter = 다음 시험실(없으면 메인 화면), R = 같은 시험실 다시
     if (e.code === 'Enter') afterClear();
-    if (e.code === 'KeyR') beginRestartIntro(false, () => run.restartStage(true));
+    if (e.code === 'KeyR') retryClear();
     return;
   }
   if (e.code === 'KeyE') run.interact();
@@ -114,9 +116,18 @@ addEventListener('keydown', (e) => {
 });
 // 재시작(발각 후): 플레이어는 바로 처음 자리, 장치는 사라졌다가 처음 자리에 다시 생성 (생성 연출 재시작판)
 const restart = () => { if (run.mode !== 'over') return; beginRestartIntro(true, () => run.restart(true)); player.lock(); };
-document.getElementById('over').addEventListener('click', (e) => { if (e.target.closest('button')) restart(); });
+// 게임 오버 화면의 재시작 / 통과 화면의 '다음 시험실(메인 화면으로)'·'다시 하기' 버튼
+const retryClear = () => { beginRestartIntro(false, () => run.restartStage(true)); player.lock(); };
+document.getElementById('over').addEventListener('click', (e) => {
+  const act = e.target.closest('button')?.dataset.act;
+  if (act === 'restart') restart();
+  if (act === 'next' && run.mode === 'clear') afterClear();
+  if (act === 'retry' && run.mode === 'clear') retryClear();
+});
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
 renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
+// 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청 scratch_003)
+document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button')) sound.play('click'); });
 
 // ---------------- 메뉴·옵션·저장 ----------------
 // 새 게임 / 이어하기(저장된 진행) / 옵션. 게임 중 Esc(마우스 잠금 풀림) → 일시 정지 메뉴, 이어하기 = 돌아가기
@@ -165,13 +176,14 @@ const menu = new Menu({
   onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
   onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab) menu.showLab(); },
-  onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run }); },
+  onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run, sound }); },
 });
 document.addEventListener('pointerlockchange', () => {
   if (screen !== 'game') return;   // 로딩·메인 메뉴에서는 잠금 변화로 메뉴를 여닫지 않음 (시작 직후 처리는 playStage)
   if (player.locked) { if (paused || menu.visible) { menu.close(); paused = false; } return; }
-  // 잠금이 풀림: 게임 중이면 일시 정지 (게임 오버 화면은 일부러 푼 것이라 제외)
-  if (run.started && !['over', 'dead'].includes(run.mode)) openPause();
+  // 잠금이 풀림: 게임 중이면 일시 정지. 게임 오버·통과 화면은 일부러 푼 것이라 제외
+  //  (11/27 버그: 통과 화면에서 Alt+Tab → 일시 정지 창이 어두운 막 뒤에 열려 보이지 않고, 메뉴가 열려 있어 Enter·R이 무시됨)
+  if (run.started && !['over', 'dead', 'clear'].includes(run.mode)) openPause();
 });
 document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).'); });
 addEventListener('mousedown', (e) => { if (e.button === 0 && screen === 'game' && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
@@ -184,7 +196,7 @@ function resize() {
   for (const c of [fpCam, menuCam, ...devices.cams.map(c => c.view)]) { c.aspect = w / h; c.updateProjectionMatrix(); }
 }
 addEventListener('resize', resize); resize();
-applySettings(settings, { pipe, player, run });
+applySettings(settings, { pipe, player, run, sound });
 
 // ---------------- 스테이지 로딩 ----------------
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
@@ -233,6 +245,7 @@ function openPause(note = '') {
   menu.openPause({ sub: `${run.lab ? '실험실 · ' : ''}${room.id} ${room.title ?? ''} · 발각 ${run.detections}회`, goal: room.goal ?? '', note });
 }
 async function enterMainMenu({ warm = false } = {}) {
+  document.exitPointerLock?.();   // 11/27 버그: 통과 화면 → Enter → 메인 화면에서 마우스가 잠긴 채로 남아 커서가 안 보였음
   await loadStage(MENU_ROOM, { minTime: warm ? 1.2 : 0.9, extra: warm ? warmShaders : null });
   run.started = false; run.lab = false; run.reset(true);
   document.body.classList.remove('hack', 'dead', 'dead-late');   // 게임 중(해킹 모드 등)에 나왔을 때 남은 화면 상태 정리
@@ -254,6 +267,7 @@ function frame(now) {
     step(dt);
     if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
   }
+  sound.update(dt, run, player, screen === 'game' && !paused && !intro.active);
   document.body.classList.toggle('intro', intro.active && screen === 'game');
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
@@ -376,7 +390,7 @@ window.__sim = {
   lab: async (i = 0) => { await playStage(LAB[i], { lab: true }); paused = false; menu.close(); },
   afterClear, menu, get doors() { return doors; }, get elevator() { return elevator; }, get stageDef() { return stageDef; }, get terms() { return terms; },
   loadStage, enterMainMenu,
-  get intro() { return intro; },
+  get intro() { return intro; }, sound,
   restartForTest: (fromDeath = false) => beginRestartIntro(fromDeath, () => fromDeath ? run.restart(true) : run.restartStage(true)),
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),

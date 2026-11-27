@@ -3,7 +3,7 @@
 //  · 실험실(11/27): level/stages.js의 LAB 목록에서 방을 고름 — 캠페인 진행·저장과 따로, 나중에 수치 조절 실험 화면으로
 //  · 일시 정지(11/27 본인 요청: 게임 중 Esc = 메인 메뉴가 아니라 따로): 재개 / 재시작 / 옵션 / 메인 화면으로
 //  · 옵션의 '돌아가기'는 연 쪽(메인 메뉴 또는 일시 정지)으로 돌아감
-import { QUALITY, MOUSE } from '../settings.js';
+import { QUALITY, MOUSE, VOLUME } from '../settings.js';
 
 const $ = (id) => document.getElementById(id);
 const QDESC = {
@@ -46,6 +46,9 @@ export class Menu {
     $('optQuality').addEventListener('click', (e) => { const q = e.target.closest('button')?.dataset.q; if (q) this.set({ quality: q }); });
     $('optSafe').addEventListener('change', (e) => this.set({ safeFlash: e.target.checked }));
     m.addEventListener('input', () => this.set({ mouse: +m.value }));
+    const vo = $('optVol');
+    Object.assign(vo, { min: VOLUME.min, max: VOLUME.max, step: VOLUME.step });
+    vo.addEventListener('input', () => this.set({ volume: +vo.value }));
     this.opts.addEventListener('click', (e) => { if (e.target.closest('button')?.dataset.act === 'back') this.showMain(); });
     this.renderOptions();
   }
@@ -56,6 +59,7 @@ export class Menu {
     $('optQualityDesc').textContent = `${QUALITY[s.quality].label}: ${QDESC[s.quality]}`;
     $('optSafe').checked = s.safeFlash; $('optSafeLab').textContent = s.safeFlash ? '켜짐' : '꺼짐';
     $('optMouse').value = s.mouse; $('optMouseVal').textContent = `×${s.mouse.toFixed(2)}`;
+    $('optVol').value = s.volume; $('optVolVal').textContent = s.volume > 0 ? `${Math.round(s.volume * 100)} %` : '끔';
   }
 
   /** 메인 메뉴 열기. hasSave = 이어할 진행이 있는가 */

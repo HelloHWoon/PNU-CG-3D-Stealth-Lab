@@ -23,9 +23,9 @@ import { DeathSequence } from './death.js';
 import { segmentHitsBox } from '../stealth/detect.js';
 
 const INFO_RANGE = 7;
-// 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음)·문 쪽으로 돌아섬 0~0.9 → 올라감 0.9~5.4 → 어두워짐 4.4~5.4 → 통과 화면
-//  (11/27 2차 본인 요청: 타는 연출을 더 길게 — 1차 3.1초 → 5.4초, 8 m)
-const ELEV = { rise: [0.9, 5.4], fade: [4.4, 5.4] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
+// 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음)·문 쪽으로 돌아섬 0~0.9 → 올라감 0.9~4.4 → 어두워짐 3.4~4.4 → 통과 화면
+//  (11/27 본인 요청: 1차 3.1초 → 2차 '더 길게' 5.4초 → 3차 '1초 정도 줄이자' 4.4초)
+const ELEV = { rise: [0.9, 4.4], fade: [3.4, 4.4] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
 
 export class TestRun {
   constructor({ room, devices, doors, player, clock, scene, staticMesh }) {
@@ -48,6 +48,7 @@ export class TestRun {
     this.hack = new HackSystem();
     this.hackSel = 0;            // 해킹 창에서 고른 줄 (HACK_ORDER 번호). 휠로 바꾸고 E·클릭으로 실행
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
+    this.sfx = [];               // 소리 신호 이름 (audio/sound.js가 꺼내 감, 11/27)
   }
 
   /** 해킹 모드에 보여 줄 것 (devices.lights() 순서): 분석한 감시 카메라 = 감시 범위 빗금 + 원뿔 모선(켜져 있을 때), 분석한 드론 = 순찰 경로 */
@@ -89,6 +90,8 @@ export class TestRun {
     this.events.push({ type: 'reset' });
   }
   say(text) { this.events.push({ type: 'msg', text }); }
+  /** 소리 신호: 'press' 단말기 버튼 · 'deny' 상호작용 불가 · 'hackOn'/'hackOff' 해킹 모드 전환 · 'hacked' 발각 (audio/sound.js) */
+  cue(name) { this.sfx.push(name); }
 
   // ---- 입력에서 부르는 동작 ----
   toggleHack() {
@@ -98,6 +101,7 @@ export class TestRun {
     this.lastToggle = this.clock.real;
     this.mode = this.mode === 'hack' ? 'fp' : 'hack';
     if (this.mode === 'hack') this.hackUsedOnce = true;
+    this.cue(this.mode === 'hack' ? 'hackOn' : 'hackOff');
     this.burst = 1;
     if (this.mode === 'hack') this.wave = 0;
   }
@@ -106,9 +110,15 @@ export class TestRun {
     if (this.mode === 'dead' || this.mode === 'over') return;
     if (this.mode === 'hack') { this.applyHack(HACK_ORDER[this.hackSel]); return; }
     const t = this.target;
-    if (this.mode === 'fp' && t?.type === 'terminal' && t.near && t.term.opens && this.doors.open(t.term.opens)) {
-      const door = this.doors.byId[t.term.opens];
+    if (!(this.mode === 'fp' && t?.type === 'terminal' && t.near && t.term.opens)) return;
+    const door = this.doors.byId[t.term.opens];
+    if (this.doors.open(t.term.opens)) {
+      this.cue('press');
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: t.term.short, exit: door.id === this.room.exit.door });   // 화면 위쪽 큰 글자 (hud.js)
+    }
+    else {   // 상호작용할 수 없음 (지금은 '이미 연 단말기'뿐 — 나중에 열쇠·카드키 조건도 여기서 같은 소리로)
+      this.cue('deny');
+      this.say(`${t.term.short}: ${door.name}${this.doors.isOpen(door.id) ? ` 이미 ${door.verb.done}` : ' 여는 중'}`);
     }
   }
   /** 숫자 키 n → 해킹 목록 n번째를 고르고 바로 실행 (지금은 하나뿐) */
@@ -151,6 +161,7 @@ export class TestRun {
     this.detections++;
     this.mode = 'dead'; this.hackMix = 0; this.burst = 0; this.target = null;
     this.deathWho = lights[i].name;
+    this.cue('hacked');
     this.death = new DeathSequence(this.player, lights[i].src.g.position, this.colliders(), fpCam.fov);
   }
   /** 연출 중 아무 키: 0.5초 뒤부터 건너뛰기 (게임 오버 화면으로) */

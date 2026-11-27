@@ -17,7 +17,7 @@ npm run dev        # http://localhost:5173/
 ## 조작 (지금 단계)
 | 입력 | 동작 |
 |---|---|
-| 메뉴 | 새 게임(1스테이지부터) / 이어하기(저장된 스테이지) / 실험실(TEST 01 등, 진행 저장과 따로) / 옵션(그래픽 하·중·상, 광과민성 보호, 마우스 감도) |
+| 메뉴 | 새 게임(1스테이지부터) / 이어하기(저장된 스테이지) / 실험실(TEST 01 등, 진행 저장과 따로) / 옵션(그래픽 하·중·상, 광과민성 보호, 마우스 감도, 소리 크기) |
 | Esc | 일시 정지 (재개 / 재시작 / 옵션 / 메인 화면으로) |
 | 마우스 / WASD / Shift | 시점 / 이동 / 빨리 |
 | C / Space | 앉기(켜고 끄기, 땅에서만) / 점프(서 있을 때만) |
@@ -37,4 +37,5 @@ npm run dev        # http://localhost:5173/
 - `tools/analyze-stage.mjs` 스테이지 검증: `node tools/analyze-stage.mjs "STAGE 1"` — 게임과 같은 판정 코드로 장치를 150초 움직이며 '해킹 없이 한 번도 안 보이고 가는 길'(단말기 순서대로 → 출구)이 있는지 시간 확장 BFS로 계산
 - `proto/` 시제품 기록 (`/proto/stealth-v1/`)
 - `docs/CHANGES.md` three.js가 해 준 것 / 내가 구현한 것, `docs/EXPERIMENTS.md` 실험 기록
+- `src/audio/` 효과음 (`sound.js`, 소리 파일 `sfx/`)
 - `sources.txt` 외부 코드·공식·에셋 출처

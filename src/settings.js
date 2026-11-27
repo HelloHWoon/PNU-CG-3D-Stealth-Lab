@@ -1,4 +1,4 @@
-// [MINE] 옵션(그래픽 품질 하/중/상, 광과민성 보호, 마우스 감도)과 진행 저장(이어하기).
+// [MINE] 옵션(그래픽 품질 하/중/상, 광과민성 보호, 마우스 감도, 소리 크기)과 진행 저장(이어하기).
 // 둘 다 브라우저 localStorage에 저장 — 개인정보 없음. 저장이 막힌 환경(사생활 보호 창 등)에서는 기본값으로 동작.
 //
 // 그래픽 품질: 한 번에 여러 렌더 설정을 묶어 바꾼다 (값은 노트북 MX550 측정 근거, 설계 기록 126·127·130번)
@@ -14,6 +14,7 @@ export const QUALITY = {
   high: { label: '상', scale: 1.0,  msaa: 4, ao: true,  volume: true, volScale: 0.5,  volSteps: 16 },
 };
 export const MOUSE = { min: 0.25, max: 3, step: 0.05 };
+export const VOLUME = { min: 0, max: 1, step: 0.05, def: 0.8 };   // 소리 크기 (11/27 효과음 추가와 함께, 0 = 끔)
 
 const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -26,12 +27,13 @@ export function loadSettings() {
     quality: QUALITY[s.quality] ? s.quality : 'mid',
     safeFlash: typeof s.safeFlash === 'boolean' ? s.safeFlash : reducedMotion(),
     mouse: Number.isFinite(s.mouse) ? Math.min(MOUSE.max, Math.max(MOUSE.min, s.mouse)) : 1,
+    volume: Number.isFinite(s.volume) ? Math.min(VOLUME.max, Math.max(VOLUME.min, s.volume)) : VOLUME.def,
   };
 }
 export const saveSettings = (s) => write(KEY_SET, s);
 
-/** 옵션을 실제로 적용: 렌더 설정 묶음, 광과민성 보호, 마우스 감도 */
-export function applySettings(s, { pipe, player, run }) {
+/** 옵션을 실제로 적용: 렌더 설정 묶음, 광과민성 보호, 마우스 감도, 소리 크기 */
+export function applySettings(s, { pipe, player, run, sound }) {
   const q = QUALITY[s.quality], o = pipe.opts;
   const sizeChanged = o.scale !== q.scale || o.msaa !== q.msaa || o.volScale !== q.volScale;
   Object.assign(o, { scale: q.scale, msaa: q.msaa, ao: q.ao, volume: q.volume, volScale: q.volScale, volSteps: q.volSteps });
@@ -39,6 +41,7 @@ export function applySettings(s, { pipe, player, run }) {
   pipe.safe = s.safeFlash; run.safe = s.safeFlash;
   document.body.classList.toggle('safe', s.safeFlash);
   player.sens = s.mouse;
+  sound?.setVolume(s.volume);
 }
 
 /** 진행 저장: 캠페인에서 어느 스테이지(id 문자열)까지 왔는지와 발각 횟수. 실험실은 저장하지 않음 (11/27)
