@@ -104,7 +104,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
 // 재시작(발각 후): 플레이어는 바로 처음 자리, 장치는 사라졌다가 처음 자리에 다시 생성 (생성 연출 재시작판)
-const restart = () => { if (run.mode !== 'over') return; run.restart(true); beginRestartIntro(); player.lock(); };
+const restart = () => { if (run.mode !== 'over') return; beginRestartIntro(true, () => run.restart(true)); player.lock(); };
 document.getElementById('over').addEventListener('click', (e) => { if (e.target.closest('button')) restart(); });
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
 renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
@@ -133,7 +133,7 @@ const menu = new Menu({
   onContinue: () => playFrom(loadProgress()),
   onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
-  onRestart: () => { run.restartStage(true); beginRestartIntro(); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
+  onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
   onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); await enterMainMenu(); },
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run }); },
@@ -231,28 +231,49 @@ function frame(now) {
 }
 let lastLights = [];
 /** 시작 생성 연출: 생성 경계가 방 끝까지 가는 거리 = 내 위치에서 가장 먼 방 모서리 */
-function beginBuildIntro() {
+function farthest(p) {
   staticMesh.geometry.computeBoundingBox();
-  const bb = staticMesh.geometry.boundingBox, p = player.pos;
-  const maxR = Math.max(...[[bb.min.x, bb.min.z], [bb.min.x, bb.max.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z]].map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
+  const bb = staticMesh.geometry.boundingBox;
+  return Math.max(...[[bb.min.x, bb.min.z], [bb.min.x, bb.max.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z]].map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
+}
+function beginBuildIntro() {
   devices.update(clock.world, 0);
   hackLines.update([], { cones: [], paths: [] }, []);   // 메뉴 연출에서 남은 감시 범위 선 지우기
-  intro.startBuild(maxR);
+  intro.startBuild(farthest(player.pos));
 }
-function beginRestartIntro() { intro.startRestart(() => run.resetDevices()); }
+/**
+ * 재시작 연출: 지금 카메라 자세(발각 후면 쓰러진 자세)를 기억 → 규칙을 처음 상태로(플레이어는 시작 자리, 장치는 그대로)
+ * → 시작 자리의 카메라 자세를 기억 → 카메라를 원래 자세로 되돌려 놓고 연출이 두 자세 사이를 옮겨 감
+ */
+const camFrom = { pos: new THREE.Vector3(), q: new THREE.Quaternion(), at: new THREE.Vector3() };
+const camTo = { pos: new THREE.Vector3(), q: new THREE.Quaternion() };
+function beginRestartIntro(fromDeath, resetRules) {
+  camFrom.pos.copy(fpCam.position); camFrom.q.copy(fpCam.quaternion); camFrom.at.copy(player.pos);
+  resetRules();                                   // player.place → fpCam이 시작 자세로
+  camTo.pos.copy(fpCam.position); camTo.q.copy(fpCam.quaternion);
+  fpCam.position.copy(camFrom.pos); fpCam.quaternion.copy(camFrom.q); fpCam.updateMatrixWorld();
+  hackLines.update([], { cones: [], paths: [] }, []);
+  intro.startRestart({ fromDeath, maxRFrom: farthest(camFrom.at), maxR: farthest(player.pos), onMid: () => run.resetDevices() });
+}
 /** 생성 연출 한 프레임: 규칙·세상 시간은 멈춤. 감시 빛은 장치가 다 생긴 뒤에 켜짐 */
 function stepIntro(dt) {
   const s = intro.update(dt);
   robot.update(player, clock.real, null, { v: run.hack.capacity, max: run.hack.max });
   robot.hand.visible = s.hand;
   if (Math.abs(fpCam.fov - CONFIG.player.fov) > 0.01) { fpCam.fov = CONFIG.player.fov; fpCam.updateProjectionMatrix(); }
+  if (s.cam != null) {   // 재시작: 쓰러진 자리 → 시작 자리 (위치 보간 + 방향 slerp)
+    fpCam.position.lerpVectors(camFrom.pos, camTo.pos, s.cam);
+    fpCam.quaternion.slerpQuaternions(camFrom.q, camTo.q, s.cam);
+    fpCam.updateMatrixWorld();
+  }
+  const origin = s.origin === 'from' ? camFrom.at : player.pos;
   for (const l of lasers) l.visible = run.laserOn;
   scene.updateMatrixWorld();
   let L = devices.lights(clock.world);
   if (s.light < 1) L = L.map(l => (s.light > 0 ? { ...l, intensity: l.intensity * s.light } : { ...l, on: false }));
   lastLights = L; pipe.setLights(L);
   pipe.render(fpCam, { covMask: null, cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: s.hack, burst: s.burst, wave: s.wave, origin: player.pos,
-    death: null, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: player.pos, dev: s.dev } });
+    death: s.death, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: origin, dev: s.dev } });
   if (s.done && s.kind === 'build') run.events.push({ type: 'title' });   // 다 생긴 뒤 큰 제목
 }
 function step(dt) {
@@ -309,7 +330,7 @@ window.__sim = {
   start: async () => { await playFrom(null); paused = false; menu.close(); },
   loadStage, enterMainMenu,
   get intro() { return intro; },
-  restartForTest: () => { run.restartStage(true); beginRestartIntro(); },
+  restartForTest: (fromDeath = false) => beginRestartIntro(fromDeath, () => fromDeath ? run.restart(true) : run.restartStage(true)),
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },
