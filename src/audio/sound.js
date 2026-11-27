@@ -31,6 +31,7 @@ import scanUrl from './sfx/scan_progress.ogg';
 import elevDoorUrl from './sfx/elevator_door.ogg';
 import elevRiseUrl from './sfx/elevator_rise_loop.ogg';
 import buildUrl from './sfx/stage_build_loop.ogg';
+import hoverUrl from './sfx/ui_hover.ogg';
 import { ELEV } from '../game/test.js';
 
 // 원본 크기(RMS)가 서로 달라서 gain으로 맞춤: 대부분 −18 ~ −24 dB, detected_hacked_loop만 −7 dB(훨씬 큼)
@@ -46,10 +47,11 @@ export const SOUNDS = {
   hackSw: { url: switchUrl, gain: 0.5,  bus: 'ui', offset: 1.2, dur: 0.5 },   // 해킹 모드 전환 (켤 때 음이 내려가고 끌 때 올라감)
   // ---- 2차 (11/27) ----
   hackApply: { url: clickUrl, gain: 0.55, bus: 'ui' },            // 해킹 실행 성공 (강제 종료 등) — scratch_003 = ui_click.ogg
-  scan:     { url: scanUrl,     gain: 0.5,  bus: 'ui', pitch: 0.7 },        // 스캔·분석 중 (해킹 모드에서 0.5초 조준) ← impactMining_002, 본인 요청으로 음 낮춤(0.7배 ≈ 6반음, 0.8초 → 1.15초)
+  scan:     { url: scanUrl,     gain: 0.45, bus: 'ui' },                    // 스캔·분석 중 반복 (해킹 모드에서 대상 조준, 0.125초마다) ← impactWood_heavy_004 (11/27 3차: impactMining_002 대신)
   elevDoor: { url: elevDoorUrl, gain: 0.45, bus: 'world', spatial: true },  // 엘리베이터 문 열림(1배)·닫힘(0.88배) ← forceField_001
   elevRise: { url: elevRiseUrl, gain: 0.07, bus: 'ui', loop: true },        // 엘리베이터 상승 — 본인 요청 '작게, 은은하게' (원본 −7.6 dB로 커서 0.07배) ← spaceEngineLow_000
   build:    { url: buildUrl,    gain: 0.14, bus: 'ui', loop: true },        // 시작·재시작 연출의 맵 생성 ← spaceEngineLow_003
+  hover:    { url: hoverUrl,    gain: 0.22, bus: 'ui' },                    // 메뉴·일시 정지·옵션·통과/게임 오버 화면 버튼에 마우스를 올릴 때 ← impactSoft_heavy_002
   //  두 반복 소리(_loop)는 detected_hacked_loop처럼 원본 5초의 끝·처음 0.6초를 섞은 4.4초 고리 — 프레임이 느려 연출이 길어져도 끊기지 않게
 };
 
@@ -58,6 +60,7 @@ const STEP = {                 // 발소리: 걸은 거리(보폭)마다 한 번
   gain: { crouch: 0.2, walk: 0.5, run: 0.65 },
   rate: { crouch: 0.86, walk: 1.0, run: 1.06 },
 };
+const SCAN = { every: 0.125, rise: 0.05, ahead: 0.15 };   // 스캔 중 '톡' 간격(초) — 분석 0.5초 동안 4번, 한 번마다 음을 5 %씩 올려 진행이 들리게, ahead = 미리 예약하는 범위
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export class Sound {
@@ -94,8 +97,8 @@ export class Sound {
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02); }
   get on() { return !!this.ctx && this.ctx.state === 'running'; }
 
-  /** 한 번 재생. rate = 재생 속도(음높이), gain = 추가 배율, pos = 월드 위치(있으면 위치 소리). 반환 { src, g } 또는 null(아직 준비 안 됨) */
-  play(name, { rate = 1, gain = 1, pos = null } = {}) {
+  /** 한 번 재생. rate = 재생 속도(음높이), gain = 추가 배율, pos = 월드 위치(있으면 위치 소리), when = 오디오 시계 시각(미리 예약). 반환 { src, g } 또는 null(아직 준비 안 됨) */
+  play(name, { rate = 1, gain = 1, pos = null, when = null } = {}) {
     const d = SOUNDS[name], b = this.buf[name];
     if (!this.on || !b) return null;
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
@@ -108,7 +111,7 @@ export class Sound {
       if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
       g.connect(p); p.connect(this.bus[d.bus]);
     } else g.connect(this.bus[d.bus]);
-    src.start(c.currentTime, d.offset ?? 0);
+    src.start(Math.max(c.currentTime, when ?? 0), d.offset ?? 0);
     if (d.dur && !d.loop) src.stop(c.currentTime + d.dur / rate + 0.05);
     src.onended = () => { src.disconnect(); g.disconnect(); };
     this.counts[name] = (this.counts[name] ?? 0) + 1;
@@ -172,15 +175,27 @@ export class Sound {
       L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
   }
-  /** 스캔·분석 중: 해킹 모드에서 아직 분석 안 된 대상을 조준하기 시작하면 한 번(음 낮춤). 다 되기 전에 조준을 떼면 바로 끔, 완료되면 끝까지 울림 */
+  /**
+   * 스캔·분석 중: 해킹 모드에서 대상(CCTV·드론·단말기)을 조준하는 동안 짧은 '톡'을 0.125초마다 반복 (11/27 3차 본인 요청: impactWood_heavy_004 반복)
+   * 분석 시간(0.5초)이 차면(또는 분석 완료) 멈춤. 이미 분석·스캔한 대상을 다시 조준해도 같은 0.5초 동안 같은 소리. 조준을 떼면 바로 멈춤
+   */
+  //  '톡'은 오디오 시계로 0.15초 앞까지 미리 예약(start(when)) → 프레임이 고르지 않아도 간격이 일정. 조준을 떼면 아직 안 난 예약은 취소
   updateScan(run, playing) {
-    const T = run.target, on = playing && run.mode === 'hack' && T && T.dev && !T.dev.analyzed && (T.dev.aimT ?? 0) > 0;
-    if (on && this.scan?.who !== T) {
-      if (this.scan && !this.scan.who.dev.analyzed) this.fadeOut(this.scan.h, 0.06);
-      this.scan = { who: T, h: this.play('scan', { rate: SOUNDS.scan.pitch }) };
-    } else if (!on && this.scan) {
-      if (!this.scan.who.dev.analyzed && this.scan.h) this.fadeOut(this.scan.h, 0.08);   // 중간에 조준을 뗌
+    const T = playing && run.mode === 'hack' ? run.target : null, now = this.ctx.currentTime;
+    if (this.scan && this.scan.who !== T) {   // 조준을 뗐거나 다른 대상으로: 아직 안 난 '톡' 취소
+      for (const q of this.scan.q) if (q.at > now + 0.005) { try { q.h.src.stop(); } catch { /* 이미 멈춤 */ } }
       this.scan = null;
+    }
+    if (!T) return;
+    if (!this.scan) this.scan = { who: T, t0: now, n: 0, q: [] };
+    const s = this.scan, count = Math.ceil(CONFIG.hack.analyzeTime / SCAN.every);   // 0.5초 → 0, 0.125, 0.25, 0.375초
+    while (s.n < count && s.t0 + s.n * SCAN.every < now + SCAN.ahead) {
+      const at = s.t0 + s.n * SCAN.every;
+      if (at >= now - 0.05) {   // 아주 느린 프레임으로 이미 지나간 '톡'은 건너뜀 (몰아서 내지 않음)
+        const h = this.play('scan', { when: at, rate: (1 + SCAN.rise * s.n) * (0.98 + Math.random() * 0.04) });
+        if (h) s.q.push({ h, at });
+      }
+      s.n++;
     }
   }
   /** 엘리베이터 상승: 올라가기 시작(0.9초)부터 — 빨라지는 만큼 음이 0.8 → 1.05배로, 화면이 어두워지는 만큼 작아짐 */
