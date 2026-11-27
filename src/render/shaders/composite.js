@@ -55,9 +55,9 @@ vec3 hackView(vec2 uv, float streak, vec3 v) {
   col += vec3(1.0, 0.85, 0.8) * h.a * 0.35;                                  // 고른 대상은 더 하얗게 빛남
   col += v * uExposure * vec3(1.0, 0.4, 0.25) * 0.55;                  // 감시 빛: 주황빛 번짐
   // 감시 범위 (분석한 장치만): 테두리보다 어둡게 — 빗금이 끊긴 자리가 사각지대
-  vec3 cv = T(tCov, uv).rgb;
+  vec4 cv = T(tCov, uv);
   col += vec3(1.0, 0.16, 0.07) * cv.r * 0.65 + vec3(0.65, 0.07, 0.04) * cv.g * 0.4 + vec3(1.0, 0.32, 0.16) * cv.b * 0.55;
-  col += vec3(0.12, 0.85, 1.0) * T(tCov, uv).a * 0.8;   // 스캔한 단말기 → 문 연결 경로 (청록 = 조작 가능한 것)
+  col += vec3(0.12, 0.85, 1.0) * cv.a * 0.8;   // 스캔한 단말기 → 문 연결 경로 (청록 = 조작 가능한 것)
   return col;
 }
 #endif
@@ -152,7 +152,9 @@ void main() {
     // 전환: 화면이 위에서부터가 아니라 띠 단위로 깜빡이며 바뀜. 다 바뀐 뒤에는 일반 화면을 계산하지 않음
     // 광과민성 보호 켬: 띠마다 앞뒤로 깜빡이지 않고 화면 전체가 한 번에 부드럽게 바뀜 (띠의 r이 초당 14번 바뀌어 흰 화면 ↔ 어두운 화면이 오가므로)
     float m = mix(clamp((H - 0.6 * r) / 0.4, 0.0, 1.0), H, max(uSafe, uSmooth));
-    col = m >= 1.0 ? hc : mix(normalView(uv), hc, m);
+    // 전환 중의 일반 화면은 이미 읽은 부피광(v)을 다시 써서 계산 (11/27 성능: 분기를 펼치는 ANGLE에서 다 바뀐 뒤에도 부피광 5탭 + HDR을 한 번 더 읽고 있었음)
+    vec3 nv = aces(withBeam(T(tHDR, uv).rgb, v) * uExposure);
+    col = mix(nv, hc, m);
   }
 #endif
   if (uCCTV > 0.5) {

@@ -6,8 +6,8 @@
 import { W, makeRoom, terminalAt, slideDoor, car, line, dashX } from '../kit.js';
 
 const PIL = (x, z) => [[x, 1.6, z], [0.35, 1.6, 0.35], W, 0.02];       // 기둥 0.7 m
-// 차 (11/27: 상자 → 간단한 차 모양, kit.js car). 앞줄 6대는 붙여 세움(차 사이 틈으로 CAM-A 빛이 새지 않게), 보닛이 통로(−z) 쪽
-const CARS = [-10.4, -8.4, -6.4, -4.4, -2.4, -0.4].map(x => car(x, 6.7, { along: 'z', front: -1 }))
+// 차 (11/27: 상자 → 로우폴리 택시 모양·전부 흰색, kit.js car / carModel.js). 앞줄 6대는 붙여 세움(차 사이 틈으로 CAM-A 빛이 새지 않게), 보닛이 통로(−z) 쪽
+const CARS = [-10.4, -8.4, -6.4, -4.4, -2.4, -0.4].map(x => car(x, 6.7, { along: 'z', front: 1 }))   // 앞줄: 벽 쪽으로 대고 주차(뒤가 통로) — 실내 뒤 모서리가 통로 쪽에 가까워 앉으면 숨는 띠가 생김
   .concat([car(-3.2, -6.0, { along: 'x', front: -1 }), car(1.2, -6.0, { along: 'x', front: 1 })]);   // 뒷줄 가로 2대: 보닛이 바깥쪽 → 가운데에서 실내끼리 맞닿음(틈 없음)
 
 // 주차선: 앞줄(차 6대 + 오른쪽 빈 칸) · 뒷줄 칸 · 가운데 통로 점선 · 출구 앞 정지선
@@ -17,16 +17,16 @@ const PAINT = [
   line(-11.4, 4.3, 10.6, 4.3),
   line(-5.6, -7.3, -5.6, -4.7), line(3.6, -7.3, 3.6, -4.7), line(-5.6, -4.7, 3.6, -4.7), line(-5.6, -7.3, 3.6, -7.3),
   ...dashX(-11.2, 11.6, -1.0),
-  line(6.5, -8.35, 9.5, -8.35, 0.25),
+  line(7.1, -8.35, 8.9, -8.35, 0.25),
 ];
 
 export const STAGE1 = makeRoom({
   id: 'STAGE 1', title: '지하 주차장',
-  goal: '관리실 문을 열고, 관리실 단말기로 출구 셔터를 열어 나가기',
+  goal: '관리실 문을 열고, 관리실 단말기로 출구 엘리베이터를 불러 타기',
   tabHint: true,     // 해킹 모드를 한 번 켤 때까지 화면 아래 [Tab] 안내
   hacks: [],         // 해킹 차단: 해킹 모드는 보기·분석만
   H: 3.2, xh: 12, zh: 9,
-  exit: [6.5, 9.5], exitKind: 'shutter', exitName: '출구 셔터',
+  exit: [7.1, 8.9], exitKind: 'elevator', exitName: '출구 엘리베이터',   // 11/27: 셔터 → 엘리베이터 (문 폭 3 → 1.8 m)
   props: [
     PIL(-7.5, 1.0), PIL(-2.5, 1.0), PIL(2.5, 1.0), PIL(7.5, 1.0),
     PIL(-2.5, -3.0), PIL(2.5, -3.0), PIL(7.5, -3.0),
@@ -34,9 +34,10 @@ export const STAGE1 = makeRoom({
     [[-6.5, 1.6, -6.75], [0.15, 1.6, 2.25], W, 0.01],
     [[-10.6, 1.6, -4.5], [1.4, 1.6, 0.15], W, 0.01],
     [[-7.175, 1.6, -4.5], [0.825, 1.6, 0.15], W, 0.01],
-    ...CARS.flatMap(c => c.props),
   ],
-  paint: [...PAINT, ...CARS.flatMap(c => c.paint)],   // 주차선 + 차 바퀴·유리 (그리기만)
+  paint: PAINT,
+  models: CARS.flatMap(c => c.models),       // 로우폴리 차 (그리기)
+  blockers: CARS.flatMap(c => c.blockers),   // 차를 감싸는 판정 상자 (충돌·빛)
   parts: [
     terminalAt('단말기 T-1', -10.5, 2.0, { opens: 'office' }),
     slideDoor('office', '관리실 문', { x0: -9.2, x1: -8.0, z: -4.5, h: 2.2, H: 3.2, dir: -1 }),

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';   // 모양만 사용(셰이딩은 직접)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';         // 그리기 호출 줄이기
+import { carGeometry } from './carModel.js';
+import { MAT } from '../render/mat.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const toBox = ([c, h]) => new THREE.Box3(V(c).sub(V(h)), V(c).add(V(h)));
@@ -51,9 +53,11 @@ export function buildRoom(def) {
     hacks: def.hacks ?? null,                 // 쓸 수 있는 해킹 (null = 전부, [] = 해킹 차단)
     bounds: def.bounds,
     ceiling: def.ceiling ?? 4.6,              // 천장 높이 (감시 범위 지도: 이보다 높은 면 = 천장 윗면·벽 꼭대기는 뺌)
-    geometry: mergeGeometries([...solid.map(b => boxGeometry(b)), ...(def.decals || []).map(b => boxGeometry(b)), ...(def.paint || []).map(b => boxGeometry(b, false))]),
-    colliders: solid.map(toBox),
-    doors: def.doors.map(d => ({ ...d, gateBox: toBox(d.gate ?? [d.panel[0], [d.panel[1][0], d.panel[1][1], Math.max(0.12, d.panel[1][2])]]) })),
+    geometry: mergeGeometries([...solid.map(b => boxGeometry(b)), ...(def.decals || []).map(b => boxGeometry(b)), ...(def.paint || []).map(b => boxGeometry(b, false)),
+      ...(def.models || []).map(m => carGeometry(m, MAT.WHITE))]),   // 로우폴리 모양 (지금은 차 하나뿐)
+    colliders: [...solid, ...(def.blockers || [])].map(toBox),
+    doors: def.doors.map(d => ({ ...d, gateBox: toBox(d.gate) })),
+    elevator: def.elevator ?? null,           // 출구 엘리베이터 칸 (level/elevator.js)
     terminals: def.terminals.map(t => ({ ...t, pos: V(t.pos), face: V(t.face ?? [0, 0, 1]) })),
     exit: { door: def.exit.door, box: toBox(def.exit.box) },
     start: { ...def.start, yaw: THREE.MathUtils.degToRad(def.start.yaw), pitch: THREE.MathUtils.degToRad(def.start.pitch) },

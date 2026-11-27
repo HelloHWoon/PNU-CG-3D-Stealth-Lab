@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { GpuTimer } from '../debug/gpuTimer.js';
-import { worldVert, worldFrag } from './shaders/world.js';
+import { worldVert, worldFrag, hackSceneVert, hackSceneFrag } from './shaders/world.js';
 import { depthVert, depthFrag, normalVert, normalFrag, depthBuildVert, depthBuildFrag, normalBuildVert, normalBuildFrag } from './shaders/prepass.js';
 import { particleVert, particleFrag, gridVert, gridFrag } from './shaders/build.js';
 import { sampleSurface } from './buildFx.js';
@@ -91,6 +91,10 @@ export class Pipeline {
       mat(gridVert, gridFrag, { uniforms: { uVoid: { value: new THREE.Vector3(0.5, 0.53, 0.57) }, uCamPos: { value: new THREE.Vector3() } } }));
     this.gridMesh.position.y = -0.005; this.gridMesh.frustumCulled = false;
     this.depthBuildMat = mat(depthBuildVert, depthBuildFrag, { uniforms: BU }); this.depthBuildMat.colorWrite = false;
+    // 해킹 모드가 다 켜졌을 때의 장면 패스 (11/27 본인 측정: 해킹 모드에서 고정 카메라 쪽을 보면 평균 50.9 fps — 장면 5.95 ms)
+    //  해킹 화면은 장면 밝기를 5 % 정도로만 써서(면 = 거의 검게) 조명·그림자·감시 빛 계산이 보이지 않음 → 재질 번호로 밝기만 정하는 싼 셰이더로 바꿔 그림
+    //  (검은 물체·손 장치는 어둡게, 발광은 밝게 → 해킹 화면의 형태·손 실루엣은 그대로)
+    this.hackSceneMat = mat(hackSceneVert, hackSceneFrag);
     this.normalBuildMat = mat(normalBuildVert, normalBuildFrag, { uniforms: BU });
 
     // 전체 화면 패스
@@ -221,7 +225,7 @@ export class Pipeline {
         const cu = this.covMat.uniforms;
         cu.tCovMap.value = this.covMap.texture; cu.uCovMask.value.set(cm[0] ? 1 : 0, cm[1] ? 1 : 0, cm[2] ? 1 : 0);
         cu.tDepth.value = this.preRT.depthTexture; cu.uRes.value.set(this.w, this.h); cu.uNearFar.value.set(cam.near, cam.far);
-        sm.material = this.covMat; r.render(sm, cam); sm.material = keep;
+        r.render(this.covMesh ?? sm, cam);   // 위를 보는 면만 따로 뽑은 메시 (벽·천장 조각을 아예 그리지 않음)
       }
       if (lines) { this.lineMesh ??= new THREE.LineSegments(this.hackLines.geometry, this.lineMat); this.lineMesh.frustumCulled = false; r.render(this.lineMesh, cam); }
       if (paths.length) {
@@ -280,6 +284,18 @@ export class Pipeline {
     staticMesh.frustumCulled = keepCull;
     this.covMat.uniforms.uMin.value.copy(min); this.covMat.uniforms.uSize.value.copy(size);
     this.covMapInfo = { W, H, min, size };
+    // 감시 범위 표시 패스용: 위를 보는 면(법선 y > 0.7)이면서 천장 아래인 삼각형만 뽑은 메시 (11/27 성능)
+    //  전에는 방 메시 전체를 깊이 검사 없이 그리고 셰이더에서 버렸음 → 화면을 덮는 천장·벽 조각까지 모두 셰이더를 돌았음
+    this.covMesh?.geometry.dispose();
+    const P = geo.attributes.position.array, Nn = geo.attributes.normal.array, keepTri = [];
+    for (let i = 0; i < P.length; i += 9) {
+      const ny = (Nn[i + 1] + Nn[i + 4] + Nn[i + 7]) / 3, ymax = Math.max(P[i + 1], P[i + 4], P[i + 7]);
+      if (ny > 0.7 && ymax <= maxY + 0.01) keepTri.push(i / 9);
+    }
+    const cg = new THREE.BufferGeometry(), cp = new Float32Array(keepTri.length * 9), cn = new Float32Array(keepTri.length * 9);
+    keepTri.forEach((t, k) => { cp.set(P.subarray(t * 9, t * 9 + 9), k * 9); cn.set(Nn.subarray(t * 9, t * 9 + 9), k * 9); });
+    cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(cn, 3));
+    this.covMesh = new THREE.Mesh(cg, this.covMat); this.covMesh.frustumCulled = false;
   }
 
   fs(mat, target) { this.fsQuad.material = mat; this.r.setRenderTarget(target); this.r.render(this.fsQuad, this.fsCam); }
@@ -290,12 +306,13 @@ export class Pipeline {
     t.poll(performance.now());
     // 생성 연출: 방이 생기는 중이면 그림자·사전 패스도 생성 판으로 (그림자·AO가 면과 함께 자람)
     const B = view.build, building = !!B && (B.r < 1e5 || B.dev < 1), roomBuilding = !!B && B.r < 1e5;
+    const hackFull = (view.hack || 0) >= 0.999 && !view.death && !building;   // 해킹 화면이 다 덮음: 일반 화면에만 보이는 계산은 건너뜀
     if (building) { const wu0 = this.worldMat.uniforms; wu0.uBuildR.value = B.r; wu0.uBuildO.value.copy(B.o); wu0.uBuildDir.value.copy(B.dir); wu0.uBuildDev.value = B.dev; }
     // 1) 그림자 맵: 빛 시점에서 깊이만 (꺼진 빛은 건너뜀)
     sc.overrideMaterial = roomBuilding ? this.depthBuildMat : this.depthMat;
     t.begin('그림자');
     this.lightCams.forEach((lc, i) => { if (!this.lightOn[i]) return; r.setRenderTarget(this.shadowRTs[i]); r.clear(); r.render(sc, lc); });
-    r.setRenderTarget(this.keyRT); r.clear(); r.render(sc, this.keyCam);
+    if (!hackFull) { r.setRenderTarget(this.keyRT); r.clear(); r.render(sc, this.keyCam); }   // 천장광 그림자는 장면 패스(일반 화면)에서만 씀
     t.end();
     this.worldMat.uniforms.uKeyVP.value.multiplyMatrices(this.keyCam.projectionMatrix, this.keyCam.matrixWorldInverse);
 
@@ -338,7 +355,9 @@ export class Pipeline {
     }
     // 생성 연출 중 빈 공간은 검정이 아니라 옅은 회백색 + 바닥 격자 (11/27: 검은 공간 = '화면 꺼짐'처럼 읽힘, 흰 방과 밝기 차이로 눈부심)
     if (building) r.setClearColor(this.voidColor, 1); else r.setClearColor(0x000000, 1);
+    if (hackFull) sc.overrideMaterial = this.hackSceneMat;
     r.setRenderTarget(this.hdrRT); r.clear(); r.render(sc, cam);
+    sc.overrideMaterial = null;
     for (const [m, keep] of swapped) m.material = keep;
     if (building) {
       this.gridMesh.material.uniforms.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
@@ -357,7 +376,7 @@ export class Pipeline {
     if (this.opts.volume) {
       t.begin('부피광');
       vu.tDepth.value = this.preRT.depthTexture; vu.uInvProj.value.copy(invProj); vu.uCamWorld.value.copy(cam.matrixWorld);
-      vu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld); vu.uSteps.value = this.opts.volSteps;
+      vu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld); vu.uSteps.value = hackFull ? Math.min(8, this.opts.volSteps) : this.opts.volSteps;   // 해킹 화면에서는 흐린 번짐으로만 쓰므로 표본을 줄임
       vu.uSkip.value = view.hatchOwn >= 0 ? view.hatchOwn : -1;
       this.fs(this.volMat, this.volRT);
       t.end();

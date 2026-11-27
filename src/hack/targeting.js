@@ -4,7 +4,7 @@
 // 수업 연결: W09 광선·가시성(광선–상자 교차, 발각 판정과 같은 함수).
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { segmentHitsBox } from '../stealth/detect.js';
+import { segmentHitsBox, rayHitDist } from '../stealth/detect.js';
 
 const fwd = new THREE.Vector3(), to = new THREE.Vector3(), eye = new THREE.Vector3();
 
@@ -23,8 +23,11 @@ export function updateTargets(targets, cam, boxes, prev = null) {
     t.avail = t.reachable ? 1 : 0.35;
     // 조준선(화면 가운데 광선)이 대상의 경계 구와 실제로 겹칠 때만 고름 (광선–구 교차를 각도로: 조준선과 중심 방향의 각 ≤ 구가 보이는 반각)
     // 1차(19시)는 4° 여유 + '끈끈함'(허용 각 2배)이 있어 고개를 돌려도 창이 남았음 → 본인 요청으로 제거
-    const ang = Math.acos(Math.min(1, fwd.dot(to))), half = Math.asin(Math.min(1, t.radius / dist));
-    if (ang <= half && (!best || dist < best.dist)) best = t;   // 겹치면 가까운 것
+    // 단말기(11/27)처럼 길쭉한 대상은 구 대신 실제 모양 상자(pick)와 광선–상자 교차 → 몸체 어디를 봐도, 멀리서도 고를 수 있음
+    //  (1차는 화면 근처 반지름 0.4 m 구 하나라 아래쪽을 보면 안 골라지고, 멀면 구가 작아져 사실상 거리 제한처럼 느껴졌음)
+    const hit = t.pick ? rayHitDist(eye, fwd, t.pick, 80) < 80
+      : Math.acos(Math.min(1, fwd.dot(to))) <= Math.asin(Math.min(1, t.radius / dist));
+    if (hit && (!best || dist < best.dist)) best = t;   // 겹치면 가까운 것
   }
   for (const t of targets) t.sel = t === best;
   return best;

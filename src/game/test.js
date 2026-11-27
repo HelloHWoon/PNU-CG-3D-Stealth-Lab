@@ -22,7 +22,9 @@ import { updateTargets } from '../hack/targeting.js';
 import { DeathSequence } from './death.js';
 import { segmentHitsBox } from '../stealth/detect.js';
 
-const INFO_RANGE = 7;   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
+const INFO_RANGE = 7;
+// 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음) → 올라감 0.9~3.1 → 어두워짐 2.3~3.1 → 통과 화면
+const ELEV = { rise: [0.9, 3.1], fade: [2.3, 3.1] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
 
 export class TestRun {
   constructor({ room, devices, doors, player, clock, scene, staticMesh }) {
@@ -53,8 +55,9 @@ export class TestRun {
     return { hatch: lights.map(cam), cones: lights.map(cam), paths: lights.map(drone) };
   }
   /** 다른 방으로 바꿈 (스테이지 로드). 진행 기록(발각 횟수 등)은 그대로 */
-  setStage({ room, devices, doors, staticMesh, terms = [] }) {
-    Object.assign(this, { room, devices, doors, staticMesh, terms });   // terms = 단말기 스캔 대상 (level/terminals.js)
+  setStage({ room, devices, doors, staticMesh, terms = [], elevator = null }) {
+    Object.assign(this, { room, devices, doors, staticMesh, terms, elevator });   // terms = 단말기 스캔 대상 (level/terminals.js), elevator = 출구 엘리베이터 칸
+    this.elev = null;
     this.mode = 'fp'; this.target = null; this.hackMix = 0; this.expoBy = []; this.death = null;
     this.doors.reset(); this.hack.reset();
   }
@@ -79,7 +82,7 @@ export class TestRun {
   reset(full, keepDevices = false) {
     const s = this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch);
-    this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null;
+    this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null; this.elev = null; this.elevator?.reset();
     this.clock.reset(); if (!keepDevices) { this.devices.reset(); this.doors.reset(); } this.hack.reset();
     if (full) { this.detections = 0; this.clock.real = 0; for (const t of this.targets()) { t.dev.analyzed = false; t.dev.aimT = 0; } }
     this.events.push({ type: 'reset' });
@@ -156,7 +159,31 @@ export class TestRun {
   restartStage(keepDevices = false) { if (!this.started) return; this.reset(false, keepDevices); }
   restart(keepDevices = false) { if (this.mode !== 'over') return; this.reset(false, keepDevices); }
   /** 재시작 연출 중간: 장치를 처음 자리·상태로 (세상 시간 0의 자세) */
-  resetDevices() { this.devices.reset(); this.devices.update(this.clock.world, 0); this.doors.reset(); }
+  resetDevices() { this.devices.reset(); this.devices.update(this.clock.world, 0); this.doors.reset(); this.elevator?.reset(); }
+  /** 엘리베이터 연출 건너뛰기 (아무 키): 어두워지기 직전으로 */
+  skipElevator() { if (this.elev && !this.elev.done) this.elev.t = Math.max(this.elev.t, ELEV.fade[0]); }
+  /** 엘리베이터 연출 한 프레임 (실제 시간): 문 닫힘 → 칸·플레이어가 올라감(점점 빠르게) → 어두워짐 → 통과 화면 */
+  stepElevator(dt) {
+    const e = this.elev, P = this.player;
+    e.t += dt;
+    this.hackMix = Math.max(0, this.hackMix - dt * 3); this.burst = 0;   // 해킹 모드에서 들어섰으면 일반 화면으로 돌아옴
+    this.doors.update(dt);   // 닫히는 문은 실제 시간으로
+    // 처음 0.9초: 칸 가운데로 가며 문 쪽으로 돌아섬 (안쪽 벽을 보면 칸과 함께 움직여 올라가는 것이 안 보이므로) — 그 뒤는 마우스로 자유롭게
+    const sp = this.elevator.spec, a = THREE.MathUtils.smoothstep(e.t, 0, ELEV.rise[0]);
+    if (!e.turned) {   // 프레임이 건너뛰어도(느린 프레임·건너뛰기 키) 끝 자세까지 반드시 도달
+      let dy = Math.PI - e.yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));   // yaw π = +z(문 쪽)를 봄, 짧은 쪽으로 돎
+      P.yaw = e.yaw0 + dy * a; P.pitch = THREE.MathUtils.lerp(e.pitch0, 0.08, a);
+      P.pos.x = THREE.MathUtils.lerp(e.x0, sp.cx, a); P.pos.z = THREE.MathUtils.lerp(e.z0, sp.zc - 0.1, a);
+      if (a >= 1) e.turned = true;
+    }
+    const k = THREE.MathUtils.clamp((e.t - ELEV.rise[0]) / (ELEV.rise[1] - ELEV.rise[0]), 0, 1);
+    const y = this.elevator.spec.rise * k * k;              // 점점 빨라지며 올라감
+    this.elevator.setY(y);
+    P.pos.y = e.y0 + y; P.vy = 0; P.sync();                  // 몸은 칸과 함께 (시점은 마우스로 계속 돌아감)
+    if (k > 0 && k < 1) P.camera.position.y += Math.sin(e.t * 47) * 0.004 * (1 - k);   // 출발할 때 살짝 떨림
+    e.fade = THREE.MathUtils.smoothstep(e.t, ELEV.fade[0], ELEV.fade[1]);
+    if (!e.done && e.t >= ELEV.fade[1]) { e.done = true; this.events.push({ type: 'clear', dark: true }); }
+  }
 
   /** 한 프레임. dt = 실제 시간. 반환: 이번 프레임의 감시 빛 목록(렌더에 그대로 넘김) */
   update(dt, fpCam) {
@@ -174,6 +201,7 @@ export class TestRun {
       }
       return this.devices.lights(this.clock.world);
     }
+    if (this.mode === 'clear' && this.elev) { this.stepElevator(dt); return this.devices.lights(this.clock.world); }
     P.canMove = this.mode !== 'clear' && this.started;  // 결정 D5(11/26 변경): 해킹 모드에서도 이동 — 속도는 세상 시간 배율만큼
     P.canLook = this.mode !== 'clear';                  // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기)
     P.update(dt, this.clock.scale);                     // 몸(이동·앉기·중력)은 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
@@ -207,7 +235,15 @@ export class TestRun {
       });
       this.expo = top; this.expoAmt = topAmt; this.expoWho = who;
       if (full >= 0) { this.die(full, lights, fpCam); return lights; }
-      if (this.exitOpen() && this.room.exit.box.containsPoint(P.pos)) { this.mode = 'clear'; this.clearTime = this.clock.real; this.events.push({ type: 'clear' }); }
+      if (this.exitOpen() && this.room.exit.box.containsPoint(P.pos)) {
+        this.mode = 'clear'; this.clearTime = this.clock.real; this.target = null;
+        // 엘리베이터 출구: 들어선 순간 통과 확정(감시 판정 끝) → 문 닫힘·올라감 연출 뒤에 통과 화면 (11/27 본인 요청)
+        if (this.elevator?.active) {
+          this.elev = { t: 0, y0: P.pos.y, fade: 0, done: false, x0: P.pos.x, z0: P.pos.z, yaw0: P.yaw, pitch0: P.pitch };
+          this.doors.close(this.room.exit.door); P.crouch = false;
+        }
+        else this.events.push({ type: 'clear' });
+      }
     }
     this.alarm = Math.max(0, this.alarm - dt * 1.2);
 

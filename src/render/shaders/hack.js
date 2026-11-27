@@ -33,11 +33,18 @@ uniform float uWave;             // 파동 반지름 (m) — 지나간 곳부터
 uniform vec2 uNearFar;           // 카메라 near·far (깊이 버퍼 값 → 거리)
 float linZ(float d) { float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
 void main() {
-  if (vMax.x <= vMin.x) discard;                      // 상자 경계가 없는 면(바닥 칠 등)은 테두리 없음
-  vec3 d = min(vW - vMin, vMax - vW);                 // 축마다 가장 가까운 경계까지 거리
-  vec3 w = fwidth(vW) * uWidth + 1e-4;                // 화면 픽셀 → 월드 거리
-  vec3 near = 1.0 - smoothstep(w * 0.5, w * 1.5, d);  // 축마다 '경계에 붙어 있음' 정도
-  float e = max(max(near.x * near.y, near.y * near.z), near.z * near.x);
+  float e;
+  if (vMin.y > vMax.y + 0.5) {                        // 무게중심 모드 (로우폴리 모양): 진짜 모서리 쪽 무게중심 좌표가 0에 가까우면 선
+    vec3 m = vMax + 10.0, wb = fwidth(vMin) * uWidth + 1e-4;
+    vec3 eb = (1.0 - smoothstep(wb * 0.5, wb * 1.5, vMin)) * step(0.5, m);
+    e = max(max(eb.x, eb.y), eb.z);
+  } else {
+    if (vMax.x <= vMin.x) discard;                    // 상자 경계가 없는 면(바닥 칠 등)은 테두리 없음
+    vec3 d = min(vW - vMin, vMax - vW);               // 축마다 가장 가까운 경계까지 거리
+    vec3 w = fwidth(vW) * uWidth + 1e-4;              // 화면 픽셀 → 월드 거리
+    vec3 near = 1.0 - smoothstep(w * 0.5, w * 1.5, d);   // 축마다 '경계에 붙어 있음' 정도
+    e = max(max(near.x * near.y, near.y * near.z), near.z * near.x);
+  }
   if (e < 0.02) discard;
   float sceneZ = texture(tDepth, gl_FragCoord.xy / uRes).r;
   float zf = linZ(gl_FragCoord.z), zs = linZ(sceneZ);

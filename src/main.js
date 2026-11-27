@@ -12,6 +12,7 @@ import { CAMPAIGN, LAB, MENU_ROOM, findStage, isLab, nextStage } from './level/s
 import { buildRoom, withMat, boxGeometry } from './level/build.js';
 import { Doors } from './level/doors.js';
 import { terminalTargets } from './level/terminals.js';
+import { Elevator } from './level/elevator.js';
 import { Devices } from './stealth/devices.js';
 import { Player } from './player/controls.js';
 import { makeRobot } from './player/robot.js';
@@ -37,14 +38,14 @@ const pipe = new Pipeline(renderer, scene);
 const mk = (geo, mat, layer = LAYER.WORLD) => { const m = new THREE.Mesh(withMat(geo, mat), pipe.worldMat); m.layers.set(layer); return m; };
 
 // ---------------- 스테이지(방) ----------------
-let room, staticMesh, devices, doors, terms = [], stageDef = null;
+let room, staticMesh, devices, doors, elevator, terms = [], stageDef = null;
 /** 상자 경계를 가진 메시 (문 판: 해킹 모드에서 테두리가 그려짐) */
 const mkBox = (b) => new THREE.Mesh(boxGeometry(b), pipe.worldMat);
 /** 방 데이터 → 장면에 메시·장치·문. 이전 방은 장면에서 빼고 지오메트리 해제 (재질은 공유라 그대로) */
 function buildStage(def) {
   if (staticMesh) {
     scene.remove(staticMesh); staticMesh.geometry.dispose();
-    devices.dispose(scene); doors.dispose(scene);
+    devices.dispose(scene); doors.dispose(scene); elevator.dispose(scene);
     for (const t of terms) { t.path.geometry.dispose(); t.group.traverse(m => m.geometry?.dispose()); }
   }
   stageDef = def;
@@ -53,6 +54,7 @@ function buildStage(def) {
   scene.add(staticMesh);
   devices = new Devices(scene, room, mk);
   doors = new Doors(scene, room, mk, mkBox);
+  elevator = new Elevator(scene, room, mk);   // 출구 엘리베이터 칸 (없는 방이면 빈 것)
   terms = terminalTargets(room, doors, mk, pipe.ribbonMat);   // 단말기 스캔 대상 + 연결 경로 (장면에는 넣지 않고 해킹 패스에서만 그림)
   for (const t of devices.targets()) { t.sel = false; t.avail = 1; }
 }
@@ -89,6 +91,7 @@ addEventListener('keydown', (e) => {
   if (intro.active) { intro.skip(); return; }   // 생성 연출 중: 아무 키로 건너뛰기(0.5초 뒤부터)
   if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
   if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
+  if (run.mode === 'clear' && run.elev && !run.elev.done) { run.skipElevator(); return; }   // 엘리베이터 연출 중: 아무 키로 건너뛰기
   if (run.mode === 'clear') {   // 시험 통과: Enter = 다음 시험실(없으면 메인 화면), R = 같은 시험실 다시
     if (e.code === 'Enter') afterClear();
     if (e.code === 'KeyR') beginRestartIntro(false, () => run.restartStage(true));
@@ -195,9 +198,9 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
   screen = 'loading'; loading.show(); loading.set(0.04, true);
   await nextFrame(); await nextFrame();
   buildStage(def); loading.set(0.35); await nextFrame();
-  run.setStage({ room, devices, doors, staticMesh, terms });
+  run.setStage({ room, devices, doors, staticMesh, terms, elevator });
   pipe.setHackScene(staticMesh, [...devices.targets(), ...terms], doors.meshes().filter(m => m.geometry.attributes.aBMax.array.some(v => v !== 0)));   // 해킹 모드: 레벨·닫힌 문 판 테두리 + 대상 강조
-  pipe.setBuildDevices([...devices.cams.map(c => c.g), ...devices.drones.map(d => d.g), ...doors.meshes()]);   // 생성 연출에서 '장치'로 다룰 메시 (문 포함)
+  pipe.setBuildDevices([...devices.cams.map(c => c.g), ...devices.drones.map(d => d.g), ...doors.meshes(), ...elevator.meshes()]);   // 생성 연출에서 '장치'로 다룰 메시 (문 포함)
   pipe.setLights(devices.lights(0));
   resize();
   loading.set(0.5); await nextFrame();
@@ -215,6 +218,7 @@ function warmShaders() {
   hackLines.update(devices.lights(0), { cones: [true, true, true], paths: [true, true, true] }, run.lightColliders());   // 선 셰이더도 미리 컴파일되게
   for (const t of terms) t.dev.analyzed = true;   // 단말기 연결 경로 셰이더도
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 감시 범위 패스도
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 1, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 해킹 화면이 다 덮였을 때의 싼 장면 셰이더도
   for (const t of terms) t.dev.analyzed = false;
   hackLines.update([], { cones: [], paths: [] }, []);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
@@ -370,7 +374,7 @@ window.__sim = {
   start: async () => { await playStage(CAMPAIGN[0]); paused = false; menu.close(); },
   /** 실험실 첫 방(TEST 01) */
   lab: async (i = 0) => { await playStage(LAB[i], { lab: true }); paused = false; menu.close(); },
-  afterClear, menu, get doors() { return doors; }, get stageDef() { return stageDef; }, get terms() { return terms; },
+  afterClear, menu, get doors() { return doors; }, get elevator() { return elevator; }, get stageDef() { return stageDef; }, get terms() { return terms; },
   loadStage, enterMainMenu,
   get intro() { return intro; },
   restartForTest: (fromDeath = false) => beginRestartIntro(fromDeath, () => fromDeath ? run.restart(true) : run.restartStage(true)),

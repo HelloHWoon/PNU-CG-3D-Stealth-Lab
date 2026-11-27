@@ -60,6 +60,11 @@ float keyShadow(vec3 wp) {
 // 물체 외곽선 (일반 화면): 해킹 모드 테두리와 같은 판정 — 세 축 중 두 축 이상이 상자 경계에 가까우면 모서리.
 // 장면 패스 안에서 바로 계산하므로 추가 패스가 없고, 가려진 모서리는 깊이 검사로 저절로 빠진다.
 float boxEdge() {
+  if (vMin.y > vMax.y + 0.5) {   // 무게중심 모드 (로우폴리 모양, level/carModel.js): vMin = 무게중심 좌표, vMax + 10 = 진짜 모서리 표시
+    vec3 m = vMax + 10.0, w = fwidth(vMin) * 1.1 + 1e-4;
+    vec3 e = (1.0 - smoothstep(w * 0.5, w * 1.5, vMin)) * step(0.5, m);
+    return max(max(e.x, e.y), e.z);
+  }
   if (vMax.x <= vMin.x) return 0.0;
   vec3 d = min(vW - vMin, vMax - vW);
   vec3 w = fwidth(vW) * 1.1 + 1e-4;
@@ -141,4 +146,31 @@ void main() {
   col = mix(col, vec3(0.05, 0.6, 0.8), glow * 0.6);   // 막 생긴 조각은 하늘색으로 물듦 (밝은 빈 공간 위라 발광 대신 진한 색)
 #endif
   fragColor = vec4(col, 1.0);
+}`;
+
+// 해킹 모드가 다 켜졌을 때의 장면 패스 (11/27 성능): 조명·그림자·감시 빛 없이 재질 번호와 법선으로 밝기만.
+//  합성의 해킹 화면은 장면 밝기를 아주 어둡게(약 5 %)만 써서 형태·손 실루엣을 남기는 용도라, 이 정도면 화면 차이가 거의 없음
+export const hackSceneVert = /* glsl */`
+in float aMat;
+out vec3 vN;
+flat out int vMat;
+void main() {
+  vN = normalize(mat3(modelMatrix) * normal);
+  vMat = int(aMat + 0.5);
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+}`;
+export const hackSceneFrag = /* glsl */`
+precision highp float;
+in vec3 vN;
+flat in int vMat;
+out vec4 fragColor;
+void main() {
+  vec3 n = normalize(vN);
+  float l = 0.55 + 0.3 * max(n.y, 0.0) + 0.1 * abs(n.x);    // 흰 면: 위를 보는 면이 조금 밝게
+  if (vMat == 1) l = 0.02;                                    // 검은 광택 (장치·단말기·문·손 장치)
+  else if (vMat == 2) l = 0.25;                               // 결정 (드론)
+  else if (vMat == 3) l = 1.6;                                // 청록 발광
+  else if (vMat == 4) l = 2.0;                                // 빨간 발광
+  else if (vMat == 6) l = 0.4;                                // 바닥 칠
+  fragColor = vec4(vec3(l), 1.0);
 }`;

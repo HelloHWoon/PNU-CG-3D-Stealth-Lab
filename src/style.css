@@ -292,3 +292,8 @@ body.intro .ov, body.inmenu .ov, body.inmenu .panel, body.nohud .ov, body.nohud 
 /* 광과민성 보호: 글리치 없음 (메뉴 글자 어긋남도) */
 body.safe #loading .lbar, body.safe #loadFill::before, body.safe #loadFill::after, body.safe .menu .mbtns button { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { #loading .lbar, #loadFill::before, #loadFill::after, .menu .mbtns button { animation: none !important; } }
+/* 엘리베이터 출구 (11/27): 올라가며 어두워지고, 그 위에 밝은 '시험 통과' */
+#fade { position: fixed; inset: 0; background: #060607; pointer-events: none; z-index: 3; opacity: 0; }
+body.inmenu #fade, body.nohud #fade { display: none !important; }
+#big.clear.dark .bk { background: none; }
+#big.clear.dark .bw { color: #eeeeee; } #big.clear.dark .bl { background: #eeeeee; }

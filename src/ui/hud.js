@@ -27,7 +27,7 @@ export class Hud {
     this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
     this.timers = new HackTimers();   // 해킹으로 꺼진 장치의 남은 시간 (원형 타이머)
     this.term = new TerminalInfo();   // 단말기를 바라보면 연결된 문 표시 (11/27)
-    this.el = Object.fromEntries(['over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big']
+    this.el = Object.fromEntries(['fade', 'over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big']
       .map(k => [k, $(k)]));
     const b = this.el.big;
     this.bigEl = { k: b.querySelector('.bkk'), t: b.querySelector('.bt'), s: b.querySelector('.bs'), h: b.querySelector('.bh') };
@@ -61,13 +61,18 @@ export class Hud {
         document.exitPointerLock?.();
       }
       if (ev.type === 'clear') {
+        this.clearDark = !!ev.dark;   // 엘리베이터: 어두워진 화면 위에 밝은 글자
         const an = run.devices.targets().filter(t => t.dev.analyzed).length, all = run.devices.targets().length;
         this.big('clear', { k: room.id, t: '시험 통과',
           s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`,
           h: `[Enter] ${run.after ?? '메인 화면으로'} · [R] 다시 하기` });
+        e.big.classList.toggle('dark', this.clearDark);
       }
     }
     this.flashT -= dt; if (this.flashT < 0) e.msg.style.opacity = 0;
+    // 엘리베이터 연출: 화면이 어두워짐 (통과 화면 아래에 남음, 재시작하면 걷힘)
+    const fade = run.elev ? run.elev.fade : 0;
+    if (e.fade._v !== fade) { e.fade._v = fade; e.fade.style.opacity = fade.toFixed(3); e.fade.hidden = fade <= 0; }
     // 시간이 정해진 큰 글자: 끝나기 0.5초 전부터 사라짐
     if (this.bigEnd) {
       const left = (this.bigEnd - performance.now()) / 1000;
