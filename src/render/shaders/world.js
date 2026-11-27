@@ -1,6 +1,7 @@
 // [MINE] 장면 셰이딩: 감시 빛(원뿔 × 그림자 × 람베르트 / d²) + 천장 확산광(정사영 그림자) + AO + 재질 4종.
 // 재질 번호는 render/mat.js. 수업 연결: W12 조명·셰이딩(Flat/Phong), Schlick 프레넬, 그림자 맵.
 import { LIGHTS } from './common.js';
+import { BUILD_COMMON } from './build.js';
 
 // 장면 패스 정점 셰이더: 월드 위치·법선·재질 번호를 넘긴다
 export const worldVert = /* glsl */`
@@ -40,6 +41,12 @@ uniform float uKeyTexel;
 uniform int uHatchOwn;          // −2 = 빗금 끔, −1 = 빗금 켬(제외할 빛 없음), 0..2 = 이 빛은 빗금에서 제외(지금 보고 있는 카메라 자신)
 uniform float uAOOn;
 uniform float uNormalOffset;    // 그림자 조회 전에 표면을 법선 쪽으로 미는 거리 (config.shadow.normalOffset)
+#ifdef BUILD
+// 시험실 생성 연출 전용 판 (11/27). 평소 셰이더에는 discard가 없어야 하므로(있으면 GPU가 early-Z를 끌 수 있음) #define으로 따로 컴파일
+// 생성 평면: 시작점 uBuildO에서 보는 방향 uBuildDir(수평) 쪽으로 밀려가는 평면, uBuildR = 평면 위치(m) (11/27: 동심원 → 보는 방향으로)
+${BUILD_COMMON}
+uniform float uBuildDev;        // 장치 생성 진행도 0..1
+#endif
 
 float keyShadow(vec3 wp) {
   vec3 c = toShadowUV(uKeyVP, wp); c.z -= 0.0015;
@@ -61,6 +68,19 @@ float boxEdge() {
 }
 
 void main() {
+#ifdef BUILD
+  // 2.8 cm 가로 조각마다 다른 시차 → 경계가 매끈한 원이 아니라 가는 선들이 차례로 들어차며 생김 (지직거림과 같은 '선' 언어)
+  float jit = bh(floor(vW.y * 36.0));
+  #ifdef DEV
+  float lead = uBuildDev - jit * 0.85;                    // 장치: 조각이 무작위 순서로
+  if (lead < 0.0) discard;
+  float glow = 1.0 - smoothstep(0.0, 0.15, lead);
+  #else
+  float lead = uBuildR - buildDist(vW);                  // 방: 보는 방향으로 밀려가는 평면 (입자와 같은 식)
+  if (lead < 0.0) discard;
+  float glow = 1.0 - smoothstep(0.0, 0.6, lead);
+  #endif
+#endif
   vec3 n = normalize(vN);
   vec3 v = normalize(uCamPos - vW);
   if (vMat == 2) { n = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(n, v) < 0.0) n = -n; }   // 결정: 면마다 법선 하나(플랫 셰이딩)
@@ -117,5 +137,8 @@ void main() {
     col = base * (0.35 + 0.65 * max(dot(n, uKeyDir), 0.0)) * (0.6 + 0.4 * ao) + base * 0.25;
     col += vec3(1.0, 0.75, 0.7) * pow(max(dot(reflect(-uKeyDir, n), v), 0.0), 40.0) * 0.8 + fr * vec3(1.0, 0.3, 0.25) * 0.35;
   }
+#ifdef BUILD
+  col = mix(col, vec3(0.05, 0.6, 0.8), glow * 0.6);   // 막 생긴 조각은 하늘색으로 물듦 (밝은 빈 공간 위라 발광 대신 진한 색)
+#endif
   fragColor = vec4(col, 1.0);
 }`;

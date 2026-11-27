@@ -6,6 +6,8 @@ import { CONFIG } from '../config.js';
 import { GpuTimer } from '../debug/gpuTimer.js';
 import { worldVert, worldFrag } from './shaders/world.js';
 import { depthVert, depthFrag, normalVert, normalFrag, depthBuildVert, depthBuildFrag, normalBuildVert, normalBuildFrag } from './shaders/prepass.js';
+import { particleVert, particleFrag, gridVert, gridFrag } from './shaders/build.js';
+import { sampleSurface } from './buildFx.js';
 import { fsVert } from './shaders/fullscreen.js';
 import { ssaoFrag, blur4Frag } from './shaders/ssao.js';
 import { volumeFrag } from './shaders/volume.js';
@@ -75,11 +77,19 @@ export class Pipeline {
     });
     this.lightU = [this.worldMat.uniforms];
     // 시험실 생성 연출용 판 2개 (#define BUILD: 방 / BUILD+DEV: 장치). 균일 변수는 장면 재질과 공유 — 연출 중에만 바꿔 끼움
-    Object.assign(this.worldMat.uniforms, { uBuildR: { value: 1e6 }, uBuildO: { value: new THREE.Vector3() }, uBuildDev: { value: 1 } });
+    Object.assign(this.worldMat.uniforms, { uBuildR: { value: 1e6 }, uBuildO: { value: new THREE.Vector3() }, uBuildDir: { value: new THREE.Vector2(0, -1) }, uBuildDev: { value: 1 } });
     this.worldBuildMat = mat(worldVert, worldFrag, { uniforms: this.worldMat.uniforms, defines: { BUILD: 1 } });
     this.worldBuildDevMat = mat(worldVert, worldFrag, { uniforms: this.worldMat.uniforms, defines: { BUILD: 1, DEV: 1 } });
     this.buildDevMeshes = [];
-    const BU = { uBuildR: this.worldMat.uniforms.uBuildR, uBuildO: this.worldMat.uniforms.uBuildO };   // 같은 균일 변수 객체를 공유
+    const W0 = this.worldMat.uniforms, BU = { uBuildR: W0.uBuildR, uBuildO: W0.uBuildO, uBuildDir: W0.uBuildDir };   // 같은 균일 변수 객체를 공유
+    // 생성 입자(방 표면에서 뽑은 점, 방마다 setBuildDevices 때 다시 뽑음)와 빈 공간 격자 판 — 연출 중에만 장면 패스 뒤에 따로 그림
+    this.particleMat = mat(particleVert, particleFrag, { uniforms: { ...BU, uBand: { value: 3.0 }, uTime: { value: 0 }, uPx: { value: 1000 }, uSafe: { value: 0 } },
+      transparent: true, depthWrite: false });
+    this.particles = null;
+    this.voidColor = new THREE.Color(0.5, 0.53, 0.57);   // 빈 공간(HDR 값, 노출·ACES 뒤 옅은 푸른 회색 — 흰 면과 구분되게 조금 어둡게)
+    this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2),
+      mat(gridVert, gridFrag, { uniforms: { uVoid: { value: new THREE.Vector3(0.5, 0.53, 0.57) }, uCamPos: { value: new THREE.Vector3() } } }));
+    this.gridMesh.position.y = -0.005; this.gridMesh.frustumCulled = false;
     this.depthBuildMat = mat(depthBuildVert, depthBuildFrag, { uniforms: BU }); this.depthBuildMat.colorWrite = false;
     this.normalBuildMat = mat(normalBuildVert, normalBuildFrag, { uniforms: BU });
 
@@ -165,6 +175,11 @@ export class Pipeline {
 
   /** 생성 연출에서 '장치'로 다룰 메시들 (감시 카메라·드론·레이저) */
   setBuildDevices(groups) {
+    if (this.staticMesh) {   // 방이 바뀌었으면 입자도 새로 뽑음
+      this.particles?.geometry.dispose();
+      this.particles = new THREE.Points(sampleSurface(this.staticMesh.geometry), this.particleMat);
+      this.particles.frustumCulled = false;
+    }
     this.buildDevMeshes = [];
     for (const g of groups) g.traverse(o => { if (o.isMesh) this.buildDevMeshes.push(o); });
   }
@@ -262,7 +277,7 @@ export class Pipeline {
     t.poll(performance.now());
     // 생성 연출: 방이 생기는 중이면 그림자·사전 패스도 생성 판으로 (그림자·AO가 면과 함께 자람)
     const B = view.build, building = !!B && (B.r < 1e5 || B.dev < 1), roomBuilding = !!B && B.r < 1e5;
-    if (building) { const wu0 = this.worldMat.uniforms; wu0.uBuildR.value = B.r; wu0.uBuildO.value.copy(B.o); wu0.uBuildDev.value = B.dev; }
+    if (building) { const wu0 = this.worldMat.uniforms; wu0.uBuildR.value = B.r; wu0.uBuildO.value.copy(B.o); wu0.uBuildDir.value.copy(B.dir); wu0.uBuildDev.value = B.dev; }
     // 1) 그림자 맵: 빛 시점에서 깊이만 (꺼진 빛은 건너뜀)
     sc.overrideMaterial = roomBuilding ? this.depthBuildMat : this.depthMat;
     t.begin('그림자');
@@ -308,8 +323,20 @@ export class Pipeline {
       if (B.r < 1e5 && this.staticMesh) { swapped.push([this.staticMesh, this.staticMesh.material]); this.staticMesh.material = this.worldBuildMat; }
       if (B.dev < 1) for (const m of this.buildDevMeshes) { swapped.push([m, m.material]); m.material = this.worldBuildDevMat; }
     }
-    r.setRenderTarget(this.hdrRT); r.setClearColor(0x000000, 1); r.clear(); r.render(sc, cam);
+    // 생성 연출 중 빈 공간은 검정이 아니라 옅은 회백색 + 바닥 격자 (11/27: 검은 공간 = '화면 꺼짐'처럼 읽힘, 흰 방과 밝기 차이로 눈부심)
+    if (building) r.setClearColor(this.voidColor, 1); else r.setClearColor(0x000000, 1);
+    r.setRenderTarget(this.hdrRT); r.clear(); r.render(sc, cam);
     for (const [m, keep] of swapped) m.material = keep;
+    if (building) {
+      this.gridMesh.material.uniforms.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
+      r.render(this.gridMesh, cam);                                   // 아직 안 생긴 바닥 자리에만 보임 (생긴 바닥이 깊이로 가림)
+      if (roomBuilding && this.particles) {
+        const pu = this.particleMat.uniforms;
+        pu.uTime.value = tNow; pu.uSafe.value = this.safe ? 1 : 0; pu.uPx.value = this.h / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * 0.5;
+        r.render(this.particles, cam);
+      }
+    }
+    r.setClearColor(0x000000, 1);
     t.end();
 
     // 5) 부피광 (반해상도)

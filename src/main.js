@@ -190,8 +190,8 @@ function warmShaders() {
   hackLines.update([], { cones: [], paths: [] }, []);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
   pipe.render(menuCam, { cctv: true, hatchOwn: 0, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: menuCam.position });   // 감시 카메라 시점(메뉴 컷 2)도
-  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 5, origin: player.pos, noTargets: true, build: { r: 3, o: player.pos, dev: 0.5 } });   // 생성 연출 판들도
-  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, glitch: 0.5, build: { r: 3, o: player.pos, dev: 0.5 } });   // 생성 연출 일반 화면 지직거림 판
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 5, origin: player.pos, noTargets: true, build: { r: 3, o: player.pos, dir: buildDir, dev: 0.5 } });   // 생성 연출 판들도
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, glitch: 0.5, build: { r: 3, o: player.pos, dir: buildDir, dev: 0.5 } });   // 생성 연출 일반 화면 지직거림 판 + 입자·격자
 }
 /** 메인 메뉴: 메뉴 방 연출 + 왼쪽 빨간 글자 메뉴. 메뉴 방 장치는 '분석됨'으로 둬 해킹 화면에 감시 범위·순찰 경로가 보이게 */
 /** 일시 정지 창 (세상 멈춤). 제목 옆에 시험실 이름 · 발각 횟수 */
@@ -231,15 +231,23 @@ function frame(now) {
 }
 let lastLights = [];
 /** 시작 생성 연출: 생성 경계가 방 끝까지 가는 거리 = 내 위치에서 가장 먼 방 모서리 */
-function farthest(p) {
+/** 카메라가 보는 방향의 수평 성분 (생성 평면이 밀려갈 방향) */
+const flatDir = (q) => { const v = new THREE.Vector3(0, 0, -1).applyQuaternion(q); const d = new THREE.Vector2(v.x, v.z); return d.lengthSq() < 1e-6 ? new THREE.Vector2(0, -1) : d.normalize(); };
+/** 방 모서리를 점 p에서 방향 d로 잰 거리의 [최소, 최대] */
+function spanAlong(p, d) {
   staticMesh.geometry.computeBoundingBox();
   const bb = staticMesh.geometry.boundingBox;
-  return Math.max(...[[bb.min.x, bb.min.z], [bb.min.x, bb.max.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z]].map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
+  const ks = [[bb.min.x, bb.min.z], [bb.min.x, bb.max.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z]].map(([x, z]) => (x - p.x) * d.x + (z - p.z) * d.y);
+  return [Math.min(...ks), Math.max(...ks)];
 }
+const buildDir = new THREE.Vector2(0, -1), buildO = new THREE.Vector3();
+const vanishDir = new THREE.Vector2(0, -1);
 function beginBuildIntro() {
   devices.update(clock.world, 0);
   hackLines.update([], { cones: [], paths: [] }, []);   // 메뉴 연출에서 남은 감시 범위 선 지우기
-  intro.startBuild(farthest(player.pos));
+  buildDir.copy(flatDir(fpCam.quaternion)); buildO.copy(player.pos);
+  const [, far] = spanAlong(player.pos, buildDir);
+  intro.startBuild([-2.5, far + 1.5]);   // 바로 뒤(−2.5 m)에서 시작해 앞쪽 끝까지 (더 뒤는 처음부터 있음 — 화면 밖)
 }
 /**
  * 재시작 연출: 지금 카메라 자세(발각 후면 쓰러진 자세)를 기억 → 규칙을 처음 상태로(플레이어는 시작 자리, 장치는 그대로)
@@ -253,7 +261,11 @@ function beginRestartIntro(fromDeath, resetRules) {
   camTo.pos.copy(fpCam.position); camTo.q.copy(fpCam.quaternion);
   fpCam.position.copy(camFrom.pos); fpCam.quaternion.copy(camFrom.q); fpCam.updateMatrixWorld();
   hackLines.update([], { cones: [], paths: [] }, []);
-  intro.startRestart({ fromDeath, maxRFrom: farthest(camFrom.at), maxR: farthest(player.pos), onMid: () => run.resetDevices() });
+  vanishDir.copy(flatDir(camFrom.q));
+  const [vNear, vFar] = spanAlong(camFrom.at, vanishDir);
+  buildDir.copy(flatDir(camTo.q)); buildO.copy(player.pos);
+  const [, far] = spanAlong(player.pos, buildDir);
+  intro.startRestart({ fromDeath, vanish: [vFar + 1.5, vNear - 3.5], span: [-2.5, far + 1.5], onMid: () => run.resetDevices() });
 }
 /** 생성 연출 한 프레임: 규칙·세상 시간은 멈춤. 감시 빛은 장치가 다 생긴 뒤에 켜짐 */
 function stepIntro(dt) {
@@ -266,14 +278,14 @@ function stepIntro(dt) {
     fpCam.quaternion.slerpQuaternions(camFrom.q, camTo.q, s.cam);
     fpCam.updateMatrixWorld();
   }
-  const origin = s.origin === 'from' ? camFrom.at : player.pos;
+  const origin = s.origin === 'from' ? camFrom.at : buildO, dir = s.origin === 'from' ? vanishDir : buildDir;
   for (const l of lasers) l.visible = run.laserOn;
   scene.updateMatrixWorld();
   let L = devices.lights(clock.world);
   if (s.light < 1) L = L.map(l => (s.light > 0 ? { ...l, intensity: l.intensity * s.light } : { ...l, on: false }));
   lastLights = L; pipe.setLights(L);
   pipe.render(fpCam, { covMask: null, cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: s.hack, burst: s.burst, wave: s.wave, origin: player.pos,
-    death: s.death, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: origin, dev: s.dev } });
+    death: s.death, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: origin, dir, dev: s.dev } });
   if (s.done && s.kind === 'build') run.events.push({ type: 'title' });   // 다 생긴 뒤 큰 제목
 }
 function step(dt) {
