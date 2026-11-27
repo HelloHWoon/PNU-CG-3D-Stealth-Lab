@@ -59,6 +59,7 @@ export class TestRun {
   start(saved = null) {
     this.started = true; this.reset(true);
     if (saved) this.detections = saved.detections ?? 0;
+    this.hackUsedOnce = false;   // 이번 판에서 해킹 모드를 한 번이라도 켰는가 (1스테이지 [Tab] 안내를 그때까지만 보임)
     this.events.push({ type: 'start' });
   }
   reset(full) {
@@ -78,6 +79,7 @@ export class TestRun {
     if (this.safe && this.clock.real - (this.lastToggle ?? -9) < 0.35) return;
     this.lastToggle = this.clock.real;
     this.mode = this.mode === 'hack' ? 'fp' : 'hack';
+    if (this.mode === 'hack') this.hackUsedOnce = true;
     this.burst = 1;
     if (this.mode === 'hack') this.wave = 0;
   }
@@ -85,7 +87,7 @@ export class TestRun {
   interact() {
     if (this.mode === 'dead' || this.mode === 'over') return;
     if (this.mode === 'hack') { this.applyHack(HACK_ORDER[this.hackSel]); return; }
-    if (this.mode === 'fp' && this.target?.type === 'terminal' && this.laserOn) { this.laserOn = false; this.say(`${this.room.terminal.name} — 출구 레이저 해제`); }
+    if (this.mode === 'fp' && this.target?.type === 'terminal' && this.laserOn) { this.laserOn = false; this.events.push({ type: 'exit' }); }   // 화면 위쪽 큰 글자 '출구 개방' (hud.js)
   }
   /** 숫자 키 n → 해킹 목록 n번째를 고르고 바로 실행 (지금은 하나뿐) */
   applyHackIndex(n) { if (this.mode === 'hack' && HACK_ORDER[n]) { this.hackSel = n; this.applyHack(HACK_ORDER[n]); } }
@@ -117,6 +119,8 @@ export class TestRun {
   /** 연출 중 아무 키: 0.5초 뒤부터 건너뛰기 (게임 오버 화면으로) */
   skipDeath() { this.death?.skip(); }
   /** 게임 오버 화면의 재시작: 시험실 처음부터 (발각 횟수는 유지) */
+  /** 일시 정지의 '재시작': 같은 시험실을 처음부터 (발각 횟수·분석 기록은 그대로, 발각으로 세지 않음) */
+  restartStage() { if (!this.started) return; this.reset(false); this.say('재시작'); }
   restart() { if (this.mode !== 'over') return; const who = this.deathWho; this.reset(false); this.say(`재시작 — 직전 발각: ${who}`); }
 
   /** 한 프레임. dt = 실제 시간. 반환: 이번 프레임의 감시 빛 목록(렌더에 그대로 넘김) */

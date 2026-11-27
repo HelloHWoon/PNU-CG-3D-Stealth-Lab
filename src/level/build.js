@@ -38,6 +38,7 @@ export function buildRoom(def) {
   const d = def.door;
   return {
     id: def.id, title: def.title,
+    goal: def.goal, tabHint: !!def.tabHint,   // 시험실 시작 제목 아래 목표 문장 / 해킹 모드 첫 사용 전 [Tab] 안내
     geometry: mergeGeometries([...solid, ...(def.decals || [])].map(boxGeometry)),
     colliders: solid.map(toBox),
     // 레이저가 켜져 있는 동안만 막는 문

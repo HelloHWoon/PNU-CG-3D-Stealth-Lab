@@ -112,13 +112,15 @@ void main() {
 #else
   {
     float H = uHack, B = uBurst;
-    // 가로 띠 밀기: 띠 높이·위치는 초당 ~14번 바뀜, 일부 띠만 옆으로
+    // 가는 선 밀기 (11/27: 화면 높이의 0.6~4.5 % 두꺼운 띠 → 1~3픽셀 선. 두꺼운 띠가 세로 테두리를 계단처럼 끊어 네모 모자이크로 보였음)
+    //  선 높이·위치는 초당 ~14번 바뀜, 일부 선(약 7 %, 전환 순간엔 더 많이)만 옆으로 짧게 밀림
+    //  발각 화면(선이 한곳에 몰려 굴러가는 띠, 빨갛게 물듦, 마지막에 꺼짐)과는 '드문드문·주황·어두운 바탕'으로 구분
     float tq = floor(uTime * 14.0);
-    float bandH = mix(0.006, 0.045, hash(vec2(tq, 3.1)));
+    float bandH = mix(1.0, 3.0, hash(vec2(tq, 3.1))) / uRes.y;
     float band = floor(uv.y / bandH);
     float r = hash(vec2(band, tq));
-    float sel = smoothstep(0.80 - 0.5 * B, 1.0, r);
-    vec2 huv = uv + vec2((hash(vec2(band, tq + 7.0)) - 0.5) * 0.08 * sel * (0.5 + B) * (1.0 - 0.6 * uSafe), 0.0);
+    float sel = smoothstep(0.93 - 0.3 * B, 1.0, r);
+    vec2 huv = uv + vec2((hash(vec2(band, tq + 7.0)) - 0.5) * 0.035 * sel * (0.5 + B) * (1.0 - 0.6 * uSafe), 0.0);
     // 가로 번짐은 일부 줄(약 30 %)에만, 길이는 대부분 짧고 가끔 길게
     float rr = hash(vec2(floor(uv.y * 270.0), floor(uTime * 9.0)));
     float streak = rr > 0.7 - 0.3 * B ? (0.004 + 0.06 * pow(hash(vec2(floor(uv.y * 270.0), 5.0 + floor(uTime * 9.0))), 4.0)) * (1.0 + 2.0 * B) : 0.0;
@@ -128,6 +130,7 @@ void main() {
     float ca = 0.0025 + 0.01 * B;
     vec4 hl = T(tHack, huv + vec2(ca, 0.0)), hr = T(tHack, huv - vec2(ca, 0.0));
     hc.r += (hl.r + hl.b) * 0.3; hc.gb += hr.r * vec2(0.02, 0.12);
+    hc *= 1.0 + 0.35 * sel * (1.0 - 0.8 * uSafe);                               // 밀린 선은 살짝 밝게
     hc *= 0.86 + 0.14 * sin(fc.y * 3.14159 * 0.5);                               // 주사선
     hc += (hash(fc + fract(uTime) * 91.0) - 0.5) * 0.035;                        // 잡음
     hc *= 0.35 + 0.65 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.45); // 비네트

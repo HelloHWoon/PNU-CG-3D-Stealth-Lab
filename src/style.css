@@ -19,16 +19,11 @@ canvas { display: block; }
 [hidden] { display: none !important; }
 .fp-only { } .cam-only { display: none; }
 body.cam .fp-only { display: none; } body.cam .cam-only { display: block; }
-#roomTag { left: 28px; top: 24px; font-size: 13px; font-weight: 700; letter-spacing: .18em; }
 #xhair { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
-#prompt { left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 15px; font-weight: 700; letter-spacing: .04em; background: var(--paper); padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
-#prompt b { color: var(--red); }
 .lab { font-size: 12px; font-weight: 700; letter-spacing: .14em; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
 .lab span { color: var(--red); letter-spacing: .04em; }
 .bar { height: 6px; background: rgba(0,0,0,.12); }
 .fill { height: 100%; width: 0; background: var(--red); }
-#time { right: 28px; bottom: 26px; width: 180px; text-align: right; }
-#time .fill { background: var(--ink); margin-left: auto; }
 #msg { left: 50%; top: 16%; transform: translateX(-50%); font-size: 16px; font-weight: 700; background: var(--paper); padding: 6px 14px; border-radius: 3px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
 #rec { left: 28px; top: 22px; font-family: var(--mono); font-size: 18px; letter-spacing: .08em; color: #fff; text-shadow: 0 0 4px #000; }
 #rec i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #ff2a2a; margin-right: 8px; }
@@ -40,20 +35,41 @@ body.cam #perf { top: 52px; }
 .panel b { font-size: 20px; letter-spacing: .06em; }
 .panel kbd { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.08); padding: 0 5px; border-radius: 3px; }
 .panel .dim { color: var(--ink-dim); font-size: 12.5px; }
-#clear span { color: var(--ink-dim); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { #msg { transition: none; } }
 
 /* 해킹 모드: 화면이 어두운 적갈색이 되므로 글자는 흰색·주황빨강 */
 .hack-only { display: none; }
 body.hack .hack-only { display: block; }
-body.hack .lab, body.hack #roomTag { color: #f3e6e2; }
+body.hack .lab { color: #f3e6e2; }
 body.hack .bar { background: rgba(255, 255, 255, .14); }
-body.hack #time .fill { background: #ff6a3d; }
 body.hack #xhair { display: none; }
 #hackTag { left: 50%; top: 22px; transform: translateX(-50%); font-family: var(--mono); font-size: 14px; letter-spacing: .3em; color: #ff6a3d; }
-#cap { left: 28px; bottom: 26px; width: 240px; }
-#cap .fill { background: #ff6a3d; }
-#cap .lab span { color: #f3e6e2; }
+/* 해킹 모드 = 정보 층 (11/27 시안 ⑥) */
+#cap { left: 28px; bottom: 26px; }
+#cap .lab { justify-content: flex-start; align-items: baseline; color: #b9a9a5; letter-spacing: .2em; margin-bottom: 8px; }
+#cap .lab span { color: #f3e6e2; font-family: var(--mono); font-size: 20px; letter-spacing: .05em; margin-left: 4px; }
+#cap .lab em { font-style: normal; font-family: var(--mono); font-size: 12px; color: #b9a9a5; letter-spacing: .05em; }
+#cap .cells { display: flex; gap: 5px; }
+#cap .cells i { position: relative; width: 34px; height: 14px; border: 1.5px solid #ff6a3d; box-sizing: border-box; }
+#cap .cells i b { position: absolute; left: 0; top: 0; bottom: 0; background: #ff6a3d; }
+#hinfo { left: 28px; top: 24px; min-width: 330px; max-width: min(520px, calc(100vw - 56px)); color: #f3e6e2; background: rgba(14,3,2,.62); padding: 12px 16px; border-left: 2px solid #ff6a3d; box-sizing: border-box; }
+#hinfo .k { font-family: var(--mono); font-size: 12px; letter-spacing: .3em; color: #ff6a3d; }
+#hinfo .g { font-size: 16px; margin-top: 9px; letter-spacing: .04em; } #hinfo .g span { color: #b9a9a5; margin-right: 10px; }
+#hinfo .a { font-size: 14px; margin-top: 9px; color: #b9a9a5; } #hinfo .a em { font-style: normal; font-family: var(--mono); color: #f3e6e2; margin: 0 8px; }
+#hinfo .a i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border: 1.5px solid #ff6a3d; box-sizing: border-box; vertical-align: -1px; } #hinfo .a i.on { background: #ff6a3d; }
+#hdet { right: 28px; bottom: 26px; color: #b9a9a5; font-size: 13px; letter-spacing: .15em; } #hdet em { font-style: normal; font-family: var(--mono); color: #f3e6e2; font-size: 20px; margin: 0 4px; }
+/* 단말기 안내: 화면 가운데 글자 대신 단말기에 붙는 괄호 + 위쪽 꼬리표 (시안 ②) */
+#tprompt { left: 0; top: 0; }
+#tprompt .tpb { position: fixed; } #tprompt .tpb i { position: absolute; width: 16px; height: 16px; border: 2px solid var(--ink); }
+#tprompt .tpb i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; } #tprompt .tpb i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+#tprompt .tpb i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; } #tprompt .tpb i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+#tprompt .tpl { position: fixed; transform: translate(-50%, -100%); white-space: nowrap; background: var(--ink); color: #fff; padding: 6px 12px; font-size: 15px; letter-spacing: .08em; }
+#tprompt .tpl::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top: 8px solid var(--ink); }
+#tprompt .tpl b { font-weight: 400; font-family: var(--mono); color: #7ff3f8; margin-right: 8px; }
+#tprompt.done .tpl { background: rgba(20,20,20,.55); } #tprompt.done .tpl::after { border-top-color: rgba(20,20,20,.55); } #tprompt.done .tpb i { border-color: rgba(20,20,20,.4); }
+/* 첫 시험실: 해킹 모드를 한 번 켤 때까지 화면 아래 한 줄 (시안 ①) */
+#tabHint { left: 50%; bottom: 48px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; letter-spacing: .1em; color: #f3e6e2; background: rgba(14,3,2,.78); padding: 8px 16px; border-left: 2px solid #ff6a3d; }
+#tabHint b { font-weight: 400; font-family: var(--mono); color: #ff6a3d; }
 #reticle { left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; }
 #reticle i { position: absolute; width: 10px; height: 10px; border: 0 solid #f3e6e2; }
 #reticle i:nth-child(1) { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
@@ -61,9 +77,6 @@ body.hack #xhair { display: none; }
 #reticle i:nth-child(3) { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
 #reticle i:nth-child(4) { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
 body.hack #reticle.on i { border-color: #ff6a3d; }
-body.hack #prompt { background: rgba(20, 4, 3, .78); color: #f3e6e2; font-family: var(--mono); font-weight: 600; top: calc(50% + 40px); }
-body.hack #prompt b { color: #ff6a3d; }
-body.hack #prompt .why { color: #b9908a; font-weight: 400; }
 body.hack #msg { background: rgba(20, 4, 3, .8); color: #f3e6e2; }
 
 /* 해킹 대상 UI: 대상 둘레 모서리 틀 + 왼쪽 정보 창 + 오른쪽 해킹 창 (사이버펑크 2077의 '양옆 배치'만 참고, 모양은 직접) */
@@ -138,14 +151,42 @@ body.hack .gauge .gb i { background: #ff6a3d; }
 @media (prefers-reduced-motion: reduce) { .gauge.hot .gb i { animation: none; } }
 
 /* 발각 연출 중: 조준점·해킹 UI 숨김, 쓰러지기 시작하면 HUD 전부 숨김 (알림 글자만) */
-body.dead #xhair, body.dead #prompt, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
+body.dead #xhair, body.dead #tprompt, body.dead #tabHint, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
 body.dead-late .ov:not(#msg) { display: none !important; }
-/* 게임 오버 (임시): 꺼진 화면 위 창 + 재시작 버튼 */
-#over { pointer-events: auto; background: rgba(20, 4, 3, .9); color: #f3e6e2; border: 1px solid #a3161b; }
-#over b { color: #ff4a3d; letter-spacing: .3em; }
-#over button { margin: 14px 0 6px; font: 700 15px var(--font); letter-spacing: .1em; padding: 8px 28px; background: #d3121b; color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
+/* 큰 글자 사건 (11/27 시안 ①④⑤⑦): 검정 = 중립 정보, 빨강은 감시·위험에만 쓰므로 '발각'도 검정 글자(배경이 이미 빨갛게 물듦) */
+#big { position: fixed; inset: 0; pointer-events: none; text-align: center; color: var(--ink); z-index: 4; }
+#big .bk { position: absolute; inset: 0; }
+#big .bw { position: absolute; left: 0; right: 0; }
+#big .bkk { font-family: var(--mono); font-size: 15px; letter-spacing: .6em; opacity: .55; min-height: 1px; }
+#big .bt { position: relative; line-height: 1.12; letter-spacing: .08em; }
+#big .bt::after { content: attr(data-t); position: absolute; left: 0; right: 0; top: 0; color: #e3141f; clip-path: inset(58% 0 30% 0); transform: translateX(9px); opacity: .85; }
+#big .bl { width: 320px; height: 2px; margin: 16px auto 0; background: var(--ink); }
+#big .bs { font-size: 19px; margin-top: 14px; letter-spacing: .1em; opacity: .8; } #big .bs .m { font-family: var(--mono); letter-spacing: .06em; }
+#big .bh { font-family: var(--mono); font-size: 13px; margin-top: 26px; letter-spacing: .2em; opacity: .55; }
+#big.title .bk { background: radial-gradient(ellipse 46% 26% at 50% 40%, rgba(248,248,248,.88), rgba(248,248,248,.6) 55%, rgba(248,248,248,0) 100%); }
+#big.title .bw { top: 27%; } #big.title .bt { font-size: clamp(64px, 10vw, 128px); }
+#big.exit .bk { bottom: auto; height: 32%; background: linear-gradient(180deg, rgba(248,248,248,.85), rgba(248,248,248,0)); }
+#big.exit .bw { top: 5.5%; } #big.exit .bt { font-size: clamp(48px, 7.5vw, 96px); } #big.exit .bt::after { display: none; } #big.exit .bl { display: none; }
+#big.clear .bk { background: rgba(245,245,245,.72); }
+#big.clear .bw { top: 29%; } #big.clear .bt { font-size: clamp(60px, 9.4vw, 120px); } #big.clear .bt::after { display: none; }
+/* 발각: 시선이 들킨 장치로 끌려간 뒤(1.0초, 쓰러지기 시작)부터. 화면이 꺼지면(브라운관 차단) 글자를 밝게 바꿈 */
+#big.detected .bw { top: 30%; } #big.detected .bt { font-size: clamp(90px, 15vw, 190px); letter-spacing: .12em; line-height: 1; }
+#big.detected .bt::after { color: #fff; clip-path: inset(40% 0 52% 0); transform: translateX(-12px); opacity: .75; }
+#big.detected .bl { display: none; } #big.detected .bs { font-size: 22px; letter-spacing: .25em; margin-top: 22px; }
+#big.detected .bw { transition: color .35s; } body.dead-off #big.detected .bw { color: #f3e6e2; } body.dead-off #big.detected .bt::after { color: #e3141f; }
+/* 큰 글자가 떠 있는 동안 해킹 모드로 바꾸면: 어두운 바탕이므로 밝은 글자, 흰 번짐은 끔 */
+body.hack #big .bw { color: #f3e6e2; } body.hack #big .bk { display: none; } body.hack #big .bl { background: #f3e6e2; }
+#big.anim { animation: bigIn .25s ease-out both; }
+#big.anim .bt::after { animation: bigSlice .5s steps(1) both; }
+@keyframes bigIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bigSlice { 0% { transform: translateX(22px); } 30% { transform: translateX(-10px); } 60% { transform: translateX(9px); } }
+#big.out { opacity: 0; transition: opacity .5s; }
+body.safe #big.anim, body.safe #big.anim .bt::after { animation: none; }
+/* 게임 오버: 큰 '발각' 아래 재시작 버튼만 (꺼진 화면 위) */
+#over { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); text-align: center; pointer-events: auto; color: #f3e6e2; z-index: 5; }
+#over button { margin: 0 0 10px; font: 400 17px var(--font); letter-spacing: .2em; padding: 10px 34px; background: #d3121b; color: #fff; border: 0; cursor: pointer; }
 #over button:hover, #over button:focus-visible { background: #ff3a2f; outline: 2px solid #fff; outline-offset: 2px; }
-#over .dim { color: #b9908a; }
+#over .dim { font-family: var(--mono); font-size: 13px; letter-spacing: .15em; color: #b9908a; }
 
 /* 메뉴·옵션 (임시 디자인 — 나중에 바꿀 예정) */
 /* 메뉴 (11/27): 흰 가림막 없이 연출 화면 위에 왼쪽 빨간 글자. 흰 방(밝음)·해킹 화면(어두운 적갈색) 둘 다에서 읽히는 빨강 + 얇은 그림자 */
@@ -168,6 +209,11 @@ body.dead-late .ov:not(#msg) { display: none !important; }
 .menu kbd { font-family: var(--mono); font-size: 11.5px; background: rgba(255,255,255,.14); padding: 0 5px; border-radius: 2px; }
 .menu .dim { color: #bbb; }
 @media (max-height: 520px) { .menu .mhelp { display: none; } }
+/* 일시 정지 (11/27): 멈춘 게임 화면 왼쪽을 어둡게 덮어 '멈춤'이 보이게 + 같은 빨간 글자. 글자가 어두운 바탕 위에 오므로 조금 밝은 빨강 */
+#pause { pointer-events: auto; background: linear-gradient(90deg, rgba(8, 3, 3, .78) 0, rgba(8, 3, 3, .55) 38%, rgba(8, 3, 3, .12) 70%, rgba(8, 3, 3, 0) 100%); --mred: #ff2d38; }
+#pause .mtitle b { font-size: 18px; letter-spacing: .4em; }
+#pause .mtitle span { color: #e9dcda; opacity: .7; letter-spacing: .12em; }
+#pause .mhelp { background: none; border-left-color: rgba(255,45,56,.5); }
 /* 옵션: 같은 왼쪽 자리에 어두운 반투명 판 (설명 글이 많아 판이 있어야 읽힘) */
 #options .oside { background: rgba(12, 6, 6, .78); padding: 18px 18px 16px; border-left: 2px solid var(--mred); gap: 12px; max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; }
 #options .mbtns button { font-size: 20px; }
@@ -185,7 +231,7 @@ body.dead-late .ov:not(#msg) { display: none !important; }
 body.safe .gauge.hot .gb i, body.safe #thacks .hks.in .hk { animation: none; }
 
 /* 메인 메뉴·로딩 중에는 게임 HUD를 숨김 */
-body.inmenu .ov, body.inmenu .panel, body.nohud .ov, body.nohud .panel { display: none !important; }
+body.inmenu .ov, body.inmenu .panel, body.nohud .ov, body.nohud .panel, body.inmenu #big, body.nohud #big, body.inmenu #over, body.nohud #over { display: none !important; }
 
 /* 스테이지 로딩 (11/27): 검은 화면 + 맨 아래 얇은 빨간 줄. 줄이 가끔 짧게 어긋남(글리치) */
 #loading { position: fixed; inset: 0; z-index: 50; background: #000; pointer-events: auto; cursor: none; }

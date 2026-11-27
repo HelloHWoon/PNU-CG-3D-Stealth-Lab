@@ -120,20 +120,24 @@ async function playFrom(saved) {
   document.body.classList.remove('inmenu');
   screen = 'game';
   // 로딩 중에 Esc 등으로 잠금이 풀렸거나 브라우저가 막았으면: 일시 정지 메뉴에서 '이어하기'로 시작
-  if (!player.locked) { paused = true; menu.open({ paused: true, note: '이어하기를 누르면 시작합니다' }); }
+  if (!player.locked) openPause('재개를 누르면 시작합니다');
 }
 const menu = new Menu({
   settings,
   onNew: () => playFrom(null),
   onContinue: () => playFrom(loadProgress()),
   onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
+  // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
+  onRestart: () => { run.restartStage(); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
+  // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
+  onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); await enterMainMenu(); },
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run }); },
 });
 document.addEventListener('pointerlockchange', () => {
   if (screen !== 'game') return;   // 로딩·메인 메뉴에서는 잠금 변화로 메뉴를 여닫지 않음 (시작 직후 처리는 playFrom)
   if (player.locked) { if (paused || menu.visible) { menu.close(); paused = false; } return; }
   // 잠금이 풀림: 게임 중이면 일시 정지 (게임 오버 화면은 일부러 푼 것이라 제외)
-  if (run.started && !['over', 'dead'].includes(run.mode)) { paused = true; menu.open({ paused: true }); }
+  if (run.started && !['over', 'dead'].includes(run.mode)) openPause();
 });
 document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).'); });
 addEventListener('mousedown', (e) => { if (e.button === 0 && screen === 'game' && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
@@ -182,15 +186,21 @@ function warmShaders() {
   pipe.render(menuCam, { cctv: true, hatchOwn: 0, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: menuCam.position });   // 감시 카메라 시점(메뉴 컷 2)도
 }
 /** 메인 메뉴: 메뉴 방 연출 + 왼쪽 빨간 글자 메뉴. 메뉴 방 장치는 '분석됨'으로 둬 해킹 화면에 감시 범위·순찰 경로가 보이게 */
+/** 일시 정지 창 (세상 멈춤). 제목 옆에 시험실 이름 · 발각 횟수 */
+function openPause(note = '') {
+  paused = true;
+  menu.openPause({ sub: `${room.title ?? stageDef.title ?? ''} · 발각 ${run.detections}회`, note });
+}
 async function enterMainMenu({ warm = false } = {}) {
   await loadStage(MENU_ROOM, { minTime: warm ? 1.2 : 0.9, extra: warm ? warmShaders : null });
   run.started = false; run.reset(true);
+  document.body.classList.remove('hack', 'dead', 'dead-late');   // 게임 중(해킹 모드 등)에 나왔을 때 남은 화면 상태 정리
   for (const t of devices.targets()) t.dev.analyzed = true;
   robot.body.visible = false;   // 감시 카메라 시점(컷 2)에 로봇 몸이 보이지 않게
   cine.reset(0);
   document.body.classList.add('inmenu');
   screen = 'menu';
-  menu.open({ paused: false, hasSave: !!loadProgress() });
+  menu.open({ hasSave: !!loadProgress() });
 }
 enterMainMenu({ warm: true });
 
@@ -213,7 +223,7 @@ function frame(now) {
 let lastLights = [];
 function step(dt) {
   lastLights = run.update(dt, fpCam);
-  robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null);
+  robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null, { v: run.hack.capacity, max: run.hack.max });
   // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
   const P = CONFIG.player, wantFov = run.mode === 'hack' && run.target ? P.zoomFov : P.fov;
   if (run.death) { fpCam.fov = run.death.fov; fpCam.updateProjectionMatrix(); }   // 발각 연출이 시야각도 정함

@@ -8,6 +8,8 @@ import { MAT } from '../render/mat.js';
 export const TEST01 = {
   id: 'TEST 01',
   title: '감시 회피',
+  goal: '단말기로 출구 레이저를 끄고, 들키지 않고 나가기',
+  tabHint: true,   // 첫 시험실: 해킹 모드를 한 번 켤 때까지 화면 아래 [Tab] 안내
   // 방 껍데기 (두께 0.5 m 판 — 그림자를 제대로 받으려고 면이 아니라 상자로 만든다)
   shell: [
     [[0, -0.25, -0.75], [9.5, 0.25, 8.25], MAT.ROOM],        // 바닥 (출구 복도까지)

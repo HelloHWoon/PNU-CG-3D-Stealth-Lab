@@ -19,12 +19,35 @@ export function makeRobot(scene, fpCam, mk) {
   const tip = mk(new RoundedBoxGeometry(0.06, 0.04, 0.06, 2, 0.006), MAT.BLACK, LAYER.HAND); tip.position.z = -0.19;
   const scr = mk(new THREE.BoxGeometry(0.08, 0.004, 0.18), MAT.CYAN, LAYER.HAND); scr.position.set(0, 0.034, 0.03);
   hand.add(dev, tip, scr); hand.position.set(0.25, -0.21, -0.5); hand.rotation.set(0.18, -0.22, 0);
+  // 화면 = 처리 용량 (11/27 UI 시안 ①②③: 평소 화면에는 용량 막대가 없고, 손에 든 장치 화면의 칸으로 보임)
+  //  청록 화면 위에 조금 작은 검은 판 → 가장자리만 청록 테두리로 남음. 그 위에 칸(청록 발광)을 아래(손 쪽)부터 쌓음
+  const plate = mk(new THREE.BoxGeometry(0.066, 0.002, 0.164), MAT.BLACK, LAYER.HAND); plate.position.set(0, 0.0365, 0.03);
+  hand.add(plate);
+  const CELL_MAX = 8, cells = [];
+  const cellGeo = new THREE.BoxGeometry(0.05, 0.0015, 1);   // 길이(z)는 칸 수에 맞춰 scale.z로
+  for (let i = 0; i < CELL_MAX; i++) { const c = mk(cellGeo, MAT.CYAN, LAYER.HAND); c.visible = false; hand.add(c); cells.push(c); }
+  const bar = mk(new THREE.BoxGeometry(0.03, 0.0015, 0.006), MAT.CYAN, LAYER.HAND); bar.position.set(-0.01, 0.0385, 0.03 - 0.068);   // 위쪽 작은 표시줄
+  hand.add(bar);
+  let lastCap = '';
+  /** 용량 v / 최대 max → 칸 max개 중 채워진 만큼 보이기 (마지막 칸은 회복 중인 비율만큼 짧게) */
+  function showCap(v, max) {
+    const key = `${v.toFixed(2)}/${max}`; if (key === lastCap) return; lastCap = key;
+    const n = Math.min(CELL_MAX, max), z0 = 0.03 + 0.062, span = 0.118, gap = 0.004, len = (span - gap * (n - 1)) / n;
+    cells.forEach((c, i) => {
+      const f = THREE.MathUtils.clamp(v - i, 0, 1);
+      c.visible = i < n && f > 0.02;
+      if (!c.visible) return;
+      c.scale.z = len * f;
+      c.position.set(0, 0.0385, z0 - i * (len + gap) - len * f / 2);   // 아래(+z)부터 위(−z)로 쌓음
+    });
+  }
   fpCam.add(hand);
 
   return {
     body, hand,
     /** 몸을 플레이어 위치·방향에 맞추고, 걸을 때 장치를 살짝 흔든다 */
-    update(player, realTime, death = null) {
+    update(player, realTime, death = null, cap = null) {
+      if (cap) showCap(cap.v, cap.max);
       body.scale.y = player.height / 1.45;   // 앉으면 몸이 낮아짐 (감시 카메라 화면·그림자)
       if (death) {
         // 발각 연출: 몸은 같은 피벗 회전으로 쓰러지고(그림자도 같이), 손의 장치는 아래로 떨어져 화면 밖으로

@@ -7,11 +7,14 @@
     <title>잠입 로봇 시험장</title>
   </head>
   <body>
-    <div class="ov fp-only" id="roomTag"></div>
+    <!-- 플레이 화면 UI (11/27 시안 → 구현): 평소에는 화면 고정 UI 없음(조준점 + 손 장치 화면의 용량 칸),
+         해킹 모드 = 정보 층(목표·분석·처리 용량·세상 시간·발각), 사건은 큰 글자(#big) -->
     <div class="ov fp-only" id="xhair"></div>
-    <div class="ov fp-only" id="prompt" hidden></div>
+    <div class="ov fp-only" id="tprompt" hidden><div class="tpl"></div><div class="tpb"><i></i><i></i><i></i><i></i></div></div>
     <div class="ov" id="gauges"></div>
-    <div class="ov fp-only" id="time"><div class="lab" style="justify-content:flex-end" id="timeLab">시간 흐름</div><div class="bar"><div class="fill" id="timeFill"></div></div></div>
+    <div class="ov fp-only" id="tabHint" hidden><b>[Tab]</b>&nbsp; 해킹 모드 — 감시 범위를 본다</div>
+    <div class="ov hack-only" id="hinfo"><div class="k" id="hRoom"></div><div class="g" id="hGoal"></div><div class="a" id="hAn"></div></div>
+    <div class="ov hack-only" id="hdet"></div>
     <div class="ov hack-only" id="hackTag">해킹 모드</div>
     <div class="ov hack-only" id="reticle"><i></i><i></i><i></i><i></i></div>
     <div class="ov hack-only" id="tline" hidden></div>
@@ -19,7 +22,7 @@
     <div class="ov hack-only" id="tline2" hidden></div>
     <div class="ov hack-only" id="tinfo" hidden></div>
     <div class="ov hack-only" id="thacks" hidden></div>
-    <div class="ov hack-only" id="cap"><div class="lab">처리 용량 <span id="capNum"></span></div><div class="bar"><div class="fill" id="capFill"></div></div></div>
+    <div class="ov hack-only" id="cap"><div class="lab">처리 용량 <span id="capNum"></span><em id="capRate"></em></div><div class="cells" id="capCells"></div></div>
     <div class="ov cam-only" id="rec"></div>
     <div class="ov cam-only" id="ts"></div>
     <div class="ov cam-only" id="camHint"></div>
@@ -38,7 +41,24 @@
       </div>
       <div class="mhelp">
         빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳 · 그림자는 사각지대<br>
-        <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 메뉴<br>
+        <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 일시 정지<br>
+        <span class="dim">목표: 단말기 T-1에서 출구 레이저를 끄고 뒷벽 출구로 나가기</span>
+      </div>
+    </div>
+    <!-- 일시 정지 (11/27): 게임 중 Esc. 멈춘 화면 위 왼쪽에 어두운 그라데이션 + 같은 빨간 글자 메뉴 -->
+    <div class="menu" id="pause" hidden>
+      <div class="mside">
+        <div class="mtitle"><b>일시 정지</b><span id="pauseSub"></span></div>
+        <div class="mbtns">
+          <button type="button" data-act="resume">재개</button>
+          <button type="button" data-act="restart">재시작</button>
+          <button type="button" data-act="options">옵션</button>
+          <button type="button" data-act="main">메인 화면으로</button>
+        </div>
+        <div class="mnote" id="pauseNote"></div>
+      </div>
+      <div class="mhelp">
+        <kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 빨리 · <kbd>C</kbd> 앉기 · <kbd>Space</kbd> 점프 · <kbd>Tab</kbd> 해킹 모드 · <kbd>E</kbd> 상호작용 · <kbd>Esc</kbd> 일시 정지<br>
         <span class="dim">목표: 단말기 T-1에서 출구 레이저를 끄고 뒷벽 출구로 나가기</span>
       </div>
     </div>
@@ -64,8 +84,9 @@
       <div class="mbtns"><button type="button" data-act="back">돌아가기</button></div>
       </div>
     </div>
-    <div class="panel" id="clear" hidden></div>
-    <div class="panel" id="over" hidden></div>
+    <!-- 큰 글자 사건: 시험실 시작 / 출구 개방 / 발각 / 시험 통과 -->
+    <div id="big" hidden><div class="bk"></div><div class="bw"><div class="bkk"></div><div class="bt"></div><div class="bl"></div><div class="bs"></div><div class="bh"></div></div></div>
+    <div id="over" hidden></div>
     <!-- 스테이지 로딩 화면 (11/27): 검은 화면 + 맨 아래 얇은 빨간 진행 줄. 처음 켤 때부터 보이게 hidden 없이 둠 -->
     <div id="loading"><div class="lbar"><i id="loadFill"></i></div></div>
     <script type="module" src="/src/main.js"></script>
