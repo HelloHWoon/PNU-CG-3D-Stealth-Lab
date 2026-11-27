@@ -15,6 +15,8 @@ uniform sampler2D tHDR, tVol, tHack, tCov;   // tCov = 분석한 장치의 감�
 uniform vec2 uVolTexel, uRes;
 uniform float uCCTV, uAlarm, uNoiseT, uTimeScale, uExposure;
 uniform float uHack;      // 해킹 모드 정도 0..1
+uniform float uSmooth;    // 1 = 해킹 ↔ 일반 전환을 화면 전체 크로스페이드로 (생성 연출: 줄마다 번갈아 바뀌는 전환이 눈부심)
+uniform float uGlitch;    // 생성 연출(BUILDFX 판) 지직거림 세기 0..1
 uniform float uBurst;     // 전환 순간의 강한 글리치 1→0
 uniform float uTime;      // 실제 시간 (글리치 움직임은 세상 시간과 무관하게)
 uniform float uDRed, uDTear, uDOff;   // 발각 연출: 붉게 물듦, 선 지직거림, 전원 차단 (0..1)
@@ -107,6 +109,18 @@ void main() {
   vec3 col;
 #if defined(DEATH)
   col = deathView(uv, fc);
+#elif defined(BUILDFX)
+  {
+    // 시험실 생성 중 일반 화면: 1~3픽셀 가는 선 일부(최대 약 9 %)가 옆으로 밀리고 청록으로 살짝 물듦 ('맵을 불러오는 중')
+    //  넓은 면적이 번쩍이지 않게 선만, 광과민성 보호면 선 수·밀림 줄임
+    float tq = floor(uTime * 18.0);
+    float lh = mix(1.0, 3.0, hash(vec2(tq, 1.7))) / uRes.y;
+    float ln = floor(uv.y / lh);
+    float sel = step(1.0 - 0.09 * uGlitch * (1.0 - 0.7 * uSafe), hash(vec2(ln, tq)));
+    vec2 guv = uv + vec2((hash(vec2(ln, tq + 3.0)) - 0.5) * 0.05 * sel * uGlitch * (1.0 - 0.6 * uSafe), 0.0);
+    col = normalView(guv);
+    col = mix(col, col * vec3(0.7, 1.0, 1.06) + vec3(0.0, 0.04, 0.05), sel * 0.7);
+  }
 #elif !defined(HACK)
   col = normalView(uv);
 #else
@@ -136,7 +150,7 @@ void main() {
     hc *= 0.35 + 0.65 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.45); // 비네트
     // 전환: 화면이 위에서부터가 아니라 띠 단위로 깜빡이며 바뀜. 다 바뀐 뒤에는 일반 화면을 계산하지 않음
     // 광과민성 보호 켬: 띠마다 앞뒤로 깜빡이지 않고 화면 전체가 한 번에 부드럽게 바뀜 (띠의 r이 초당 14번 바뀌어 흰 화면 ↔ 어두운 화면이 오가므로)
-    float m = mix(clamp((H - 0.6 * r) / 0.4, 0.0, 1.0), H, uSafe);
+    float m = mix(clamp((H - 0.6 * r) / 0.4, 0.0, 1.0), H, max(uSafe, uSmooth));
     col = m >= 1.0 ? hc : mix(normalView(uv), hc, m);
   }
 #endif

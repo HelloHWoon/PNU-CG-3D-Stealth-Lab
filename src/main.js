@@ -22,6 +22,7 @@ import { Menu } from './ui/menu.js';
 import { HackLines } from './hack/coverage.js';
 import { MenuCinematic } from './menu/cinematic.js';
 import { Loading } from './ui/loading.js';
+import { StageIntro } from './game/intro.js';
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -72,6 +73,7 @@ const loading = new Loading();
 const menuCam = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
 const cine = new MenuCinematic(menuCam);
 let screen = 'loading';
+const intro = new StageIntro();   // 시험실 생성 연출 (시작 2초 / 재시작 0.9초)
 let perfOn = false;
 const bench = new Bench();
 // 성능 표시(F3) 중에만 쓰는 비교 키: 값을 바꿔 가며 GPU 시간을 재기 위함
@@ -83,6 +85,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
+  if (intro.active) { intro.skip(); return; }   // 생성 연출 중: 아무 키로 건너뛰기(0.5초 뒤부터)
   if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
   if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
   if (e.code === 'KeyE') run.interact();
@@ -100,7 +103,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') o.volSteps = next(CYCLE.volSteps, o.volSteps);
   if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
-const restart = () => { run.restart(); player.lock(); };
+// 재시작(발각 후): 플레이어는 바로 처음 자리, 장치는 사라졌다가 처음 자리에 다시 생성 (생성 연출 재시작판)
+const restart = () => { if (run.mode !== 'over') return; run.restart(true); beginRestartIntro(); player.lock(); };
 document.getElementById('over').addEventListener('click', (e) => { if (e.target.closest('button')) restart(); });
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
 renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
@@ -116,6 +120,7 @@ async function playFrom(saved) {
   player.lock(); menu.close(); paused = false;
   await loadStage(ROOMS[saved?.room ?? 0]);
   run.start(saved); save();
+  beginBuildIntro();
   robot.body.visible = true;
   document.body.classList.remove('inmenu');
   screen = 'game';
@@ -128,7 +133,7 @@ const menu = new Menu({
   onContinue: () => playFrom(loadProgress()),
   onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
-  onRestart: () => { run.restartStage(); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
+  onRestart: () => { run.restartStage(true); beginRestartIntro(); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
   onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); await enterMainMenu(); },
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run }); },
@@ -166,6 +171,7 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
   buildStage(def); loading.set(0.35); await nextFrame();
   run.setStage({ room, devices, staticMesh, lasers });
   pipe.setHackScene(staticMesh, devices.targets());   // 해킹 모드: 레벨 테두리 + 대상 강조
+  pipe.setBuildDevices([...devices.cams.map(c => c.g), ...devices.drones.map(d => d.g), ...lasers]);   // 생성 연출에서 '장치'로 다룰 메시
   pipe.setLights(devices.lights(0));
   resize();
   loading.set(0.5); await nextFrame();
@@ -184,6 +190,8 @@ function warmShaders() {
   hackLines.update([], { cones: [], paths: [] }, []);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
   pipe.render(menuCam, { cctv: true, hatchOwn: 0, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: menuCam.position });   // 감시 카메라 시점(메뉴 컷 2)도
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 5, origin: player.pos, noTargets: true, build: { r: 3, o: player.pos, dev: 0.5 } });   // 생성 연출 판들도
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, glitch: 0.5, build: { r: 3, o: player.pos, dev: 0.5 } });   // 생성 연출 일반 화면 지직거림 판
 }
 /** 메인 메뉴: 메뉴 방 연출 + 왼쪽 빨간 글자 메뉴. 메뉴 방 장치는 '분석됨'으로 둬 해킹 화면에 감시 범위·순찰 경로가 보이게 */
 /** 일시 정지 창 (세상 멈춤). 제목 옆에 시험실 이름 · 발각 횟수 */
@@ -213,6 +221,7 @@ function frame(now) {
     step(dt);
     if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
   }
+  document.body.classList.toggle('intro', intro.active && screen === 'game');
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
     hud.update(dt, run, lastLights, perfOn ? perfText() : null, fpCam);
@@ -221,7 +230,33 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 let lastLights = [];
+/** 시작 생성 연출: 생성 경계가 방 끝까지 가는 거리 = 내 위치에서 가장 먼 방 모서리 */
+function beginBuildIntro() {
+  staticMesh.geometry.computeBoundingBox();
+  const bb = staticMesh.geometry.boundingBox, p = player.pos;
+  const maxR = Math.max(...[[bb.min.x, bb.min.z], [bb.min.x, bb.max.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z]].map(([x, z]) => Math.hypot(x - p.x, z - p.z)));
+  devices.update(clock.world, 0);
+  hackLines.update([], { cones: [], paths: [] }, []);   // 메뉴 연출에서 남은 감시 범위 선 지우기
+  intro.startBuild(maxR);
+}
+function beginRestartIntro() { intro.startRestart(() => run.resetDevices()); }
+/** 생성 연출 한 프레임: 규칙·세상 시간은 멈춤. 감시 빛은 장치가 다 생긴 뒤에 켜짐 */
+function stepIntro(dt) {
+  const s = intro.update(dt);
+  robot.update(player, clock.real, null, { v: run.hack.capacity, max: run.hack.max });
+  robot.hand.visible = s.hand;
+  if (Math.abs(fpCam.fov - CONFIG.player.fov) > 0.01) { fpCam.fov = CONFIG.player.fov; fpCam.updateProjectionMatrix(); }
+  for (const l of lasers) l.visible = run.laserOn;
+  scene.updateMatrixWorld();
+  let L = devices.lights(clock.world);
+  if (s.light < 1) L = L.map(l => (s.light > 0 ? { ...l, intensity: l.intensity * s.light } : { ...l, on: false }));
+  lastLights = L; pipe.setLights(L);
+  pipe.render(fpCam, { covMask: null, cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: s.hack, burst: s.burst, wave: s.wave, origin: player.pos,
+    death: null, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: player.pos, dev: s.dev } });
+  if (s.done && s.kind === 'build') run.events.push({ type: 'title' });   // 다 생긴 뒤 큰 제목
+}
 function step(dt) {
+  if (intro.active) { stepIntro(dt); return; }
   lastLights = run.update(dt, fpCam);
   robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null, { v: run.hack.capacity, max: run.hack.max });
   // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
@@ -266,12 +301,15 @@ function perfText() {
 requestAnimationFrame(frame);
 
 // 자동 시험용 손잡이 (헤드리스 브라우저에서 규칙 확인)
+window.__intro = intro;
 window.__sim = {
   run, player, clock, pipe, cine, menuCam, keys: player.keys,
   get devices() { return devices; }, get room() { return room; }, get screen() { return screen; }, get view() { return lastView; },
   /** 새 게임과 같은 흐름(로딩 → TEST 01). 헤드리스에서는 마우스 잠금이 안 되므로 일시 정지 메뉴를 닫고 바로 진행 */
   start: async () => { await playFrom(null); paused = false; menu.close(); },
   loadStage, enterMainMenu,
+  get intro() { return intro; },
+  restartForTest: () => { run.restartStage(true); beginRestartIntro(); },
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),
   step: (dt, n = 1) => { for (let i = 0; i < n; i++) lastLights = run.update(dt, fpCam); },

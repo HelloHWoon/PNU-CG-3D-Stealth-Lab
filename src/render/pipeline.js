@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { GpuTimer } from '../debug/gpuTimer.js';
 import { worldVert, worldFrag } from './shaders/world.js';
-import { depthVert, depthFrag, normalVert, normalFrag } from './shaders/prepass.js';
+import { depthVert, depthFrag, normalVert, normalFrag, depthBuildVert, depthBuildFrag, normalBuildVert, normalBuildFrag } from './shaders/prepass.js';
 import { fsVert } from './shaders/fullscreen.js';
 import { ssaoFrag, blur4Frag } from './shaders/ssao.js';
 import { volumeFrag } from './shaders/volume.js';
@@ -74,6 +74,14 @@ export class Pipeline {
         uHatchOwn: { value: -2 }, uAOOn: { value: 1 }, uNormalOffset: { value: S.normalOffset }, uTime: { value: 0 } },
     });
     this.lightU = [this.worldMat.uniforms];
+    // 시험실 생성 연출용 판 2개 (#define BUILD: 방 / BUILD+DEV: 장치). 균일 변수는 장면 재질과 공유 — 연출 중에만 바꿔 끼움
+    Object.assign(this.worldMat.uniforms, { uBuildR: { value: 1e6 }, uBuildO: { value: new THREE.Vector3() }, uBuildDev: { value: 1 } });
+    this.worldBuildMat = mat(worldVert, worldFrag, { uniforms: this.worldMat.uniforms, defines: { BUILD: 1 } });
+    this.worldBuildDevMat = mat(worldVert, worldFrag, { uniforms: this.worldMat.uniforms, defines: { BUILD: 1, DEV: 1 } });
+    this.buildDevMeshes = [];
+    const BU = { uBuildR: this.worldMat.uniforms.uBuildR, uBuildO: this.worldMat.uniforms.uBuildO };   // 같은 균일 변수 객체를 공유
+    this.depthBuildMat = mat(depthBuildVert, depthBuildFrag, { uniforms: BU }); this.depthBuildMat.colorWrite = false;
+    this.normalBuildMat = mat(normalBuildVert, normalBuildFrag, { uniforms: BU });
 
     // 전체 화면 패스
     this.fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -100,6 +108,9 @@ export class Pipeline {
     this.compHackMat = fs(compositeFrag, this.compMat.uniforms); this.compHackMat.defines = { HACK: 1 };
     // 발각 연출(신호 손상·전원 차단)도 같은 이유로 세 번째 판(#define DEATH) — 일반 화면은 이 코드 비용을 내지 않음
     this.compDeathMat = fs(compositeFrag, this.compMat.uniforms); this.compDeathMat.defines = { DEATH: 1 };
+    // 생성 연출(일반 화면)용 네 번째 판(#define BUILDFX): '맵을 불러오는 중' 느낌의 가는 선 지직거림 — 평소 일반 화면은 이 코드 비용을 내지 않음
+    this.compBuildMat = fs(compositeFrag, this.compMat.uniforms); this.compBuildMat.defines = { BUILDFX: 1 };
+    Object.assign(this.compMat.uniforms, { uSmooth: { value: 0 }, uGlitch: { value: 0 } });
     // 해킹 모드: 벽 테두리(X-ray)와 대상 강조
     this.edgeMat = mat(edgeVert, edgeFrag, { ...ADD, uniforms: { tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uWidth: { value: CONFIG.hack.edgeWidth },
       uOrigin: { value: new THREE.Vector3() }, uWave: { value: 0 }, uNearFar: { value: new THREE.Vector2() } } });
@@ -152,6 +163,11 @@ export class Pipeline {
     }
   }
 
+  /** 생성 연출에서 '장치'로 다룰 메시들 (감시 카메라·드론·레이저) */
+  setBuildDevices(groups) {
+    this.buildDevMeshes = [];
+    for (const g of groups) g.traverse(o => { if (o.isMesh) this.buildDevMeshes.push(o); });
+  }
   /** 해킹 모드에 그릴 것: 레벨 정적 메시(테두리)와 대상 목록 [{ group, sel, avail }] */
   setHackScene(staticMesh, targets) {
     this.staticMesh = staticMesh;
@@ -168,7 +184,7 @@ export class Pipeline {
     eu.uOrigin.value.copy(view.origin); eu.uWave.value = view.wave; eu.uNearFar.value.set(cam.near, cam.far);
     const sm = this.staticMesh, keep = sm.material; sm.material = this.edgeMat;
     r.render(sm, cam); sm.material = keep;
-    for (const t of this.hackTargets) {
+    if (!view.noTargets) for (const t of this.hackTargets) {
       t.hackMat.uniforms.uSel.value = t.sel ? 1 : 0; t.hackMat.uniforms.uAvail.value = t.avail;
       const swapped = [];
       t.group.traverse(o => { if (o.isMesh && o.visible) { swapped.push([o, o.material]); o.material = t.hackMat; } });
@@ -244,8 +260,11 @@ export class Pipeline {
   render(cam, view) {
     const r = this.r, sc = this.scene, t = this.timer;
     t.poll(performance.now());
+    // 생성 연출: 방이 생기는 중이면 그림자·사전 패스도 생성 판으로 (그림자·AO가 면과 함께 자람)
+    const B = view.build, building = !!B && (B.r < 1e5 || B.dev < 1), roomBuilding = !!B && B.r < 1e5;
+    if (building) { const wu0 = this.worldMat.uniforms; wu0.uBuildR.value = B.r; wu0.uBuildO.value.copy(B.o); wu0.uBuildDev.value = B.dev; }
     // 1) 그림자 맵: 빛 시점에서 깊이만 (꺼진 빛은 건너뜀)
-    sc.overrideMaterial = this.depthMat;
+    sc.overrideMaterial = roomBuilding ? this.depthBuildMat : this.depthMat;
     t.begin('그림자');
     this.lightCams.forEach((lc, i) => { if (!this.lightOn[i]) return; r.setRenderTarget(this.shadowRTs[i]); r.clear(); r.render(sc, lc); });
     r.setRenderTarget(this.keyRT); r.clear(); r.render(sc, this.keyCam);
@@ -253,7 +272,7 @@ export class Pipeline {
     this.worldMat.uniforms.uKeyVP.value.multiplyMatrices(this.keyCam.projectionMatrix, this.keyCam.matrixWorldInverse);
 
     // 2) 법선·깊이 사전 패스 (반해상도)
-    sc.overrideMaterial = this.normalMat;
+    sc.overrideMaterial = roomBuilding ? this.normalBuildMat : this.normalMat;
     t.begin('사전');
     // 1인칭 장치(HAND)는 빼고 그린다: 넣으면 SSAO가 장치를 바닥 가까이 있는 물체로 착각해 주변 바닥을 어둡게 만듦
     const hadHand = cam.layers.isEnabled(LAYER.HAND); cam.layers.disable(LAYER.HAND);
@@ -284,7 +303,13 @@ export class Pipeline {
     wu.uAO.value = this.ao2RT.texture; wu.uRes.value.set(this.w, this.h); wu.uAOOn.value = aoOn ? 1 : 0;
     wu.uHatchOwn.value = view.hatchOwn;
     t.begin('장면');
+    const swapped = [];
+    if (building) {   // 생성 연출: 방·장치 메시를 생성용 판으로 잠깐 바꿔 끼움
+      if (B.r < 1e5 && this.staticMesh) { swapped.push([this.staticMesh, this.staticMesh.material]); this.staticMesh.material = this.worldBuildMat; }
+      if (B.dev < 1) for (const m of this.buildDevMeshes) { swapped.push([m, m.material]); m.material = this.worldBuildDevMat; }
+    }
     r.setRenderTarget(this.hdrRT); r.setClearColor(0x000000, 1); r.clear(); r.render(sc, cam);
+    for (const [m, keep] of swapped) m.material = keep;
     t.end();
 
     // 5) 부피광 (반해상도)
@@ -310,7 +335,8 @@ export class Pipeline {
     const dth = view.death;
     if (dth) { cu.uDRed.value = dth.red; cu.uDTear.value = dth.tear; cu.uDOff.value = dth.off; }
     t.begin('합성');
-    this.fs(hack > 0 ? this.compHackMat : dth ? this.compDeathMat : this.compMat, null);
+    cu.uSmooth.value = view.smoothHack ? 1 : 0; cu.uGlitch.value = view.glitch || 0;
+    this.fs(hack > 0 ? this.compHackMat : dth ? this.compDeathMat : (view.glitch || 0) > 0 ? this.compBuildMat : this.compMat, null);
     t.end();
   }
 }
