@@ -23,8 +23,9 @@ import { DeathSequence } from './death.js';
 import { segmentHitsBox } from '../stealth/detect.js';
 
 const INFO_RANGE = 7;
-// 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음) → 올라감 0.9~3.1 → 어두워짐 2.3~3.1 → 통과 화면
-const ELEV = { rise: [0.9, 3.1], fade: [2.3, 3.1] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
+// 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음)·문 쪽으로 돌아섬 0~0.9 → 올라감 0.9~5.4 → 어두워짐 4.4~5.4 → 통과 화면
+//  (11/27 2차 본인 요청: 타는 연출을 더 길게 — 1차 3.1초 → 5.4초, 8 m)
+const ELEV = { rise: [0.9, 5.4], fade: [4.4, 5.4] };   // 단말기 정보를 보여 주는 거리 (m). [E]는 단말기마다 range(2.6 m) 안
 
 export class TestRun {
   constructor({ room, devices, doors, player, clock, scene, staticMesh }) {
@@ -177,7 +178,7 @@ export class TestRun {
       if (a >= 1) e.turned = true;
     }
     const k = THREE.MathUtils.clamp((e.t - ELEV.rise[0]) / (ELEV.rise[1] - ELEV.rise[0]), 0, 1);
-    const y = this.elevator.spec.rise * k * k;              // 점점 빨라지며 올라감
+    const y = this.elevator.spec.rise * Math.pow(k, 1.6);   // 점점 빨라지며 올라감
     this.elevator.setY(y);
     P.pos.y = e.y0 + y; P.vy = 0; P.sync();                  // 몸은 칸과 함께 (시점은 마우스로 계속 돌아감)
     if (k > 0 && k < 1) P.camera.position.y += Math.sin(e.t * 47) * 0.004 * (1 - k);   // 출발할 때 살짝 떨림
