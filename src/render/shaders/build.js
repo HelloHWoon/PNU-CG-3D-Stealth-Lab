@@ -29,7 +29,7 @@ void main() {
   vHot = jump;
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(uPx * 0.035 / -mv.z, 1.5, 5.0) * (vA > 0.01 ? 1.0 : 0.0);
+  gl_PointSize = clamp(uPx * 0.04 / -mv.z, 1.8, 5.5) * (vA > 0.01 ? 1.0 : 0.0);
 }`;
 export const particleFrag = /* glsl */`
 precision highp float;
@@ -37,7 +37,8 @@ in float vA; in float vHot; out vec4 fragColor;
 void main() {
   if (vA < 0.01) discard;
   // 밝은 빈 공간 위에서도 보이게 짙은 하늘색, 튄 입자는 조금 밝게
-  vec3 c = mix(vec3(0.02, 0.42, 0.62), vec3(0.15, 0.85, 1.0), vHot);
+  //  (11/27 본인: 더 진하게 → HDR 값을 낮추고 빨강을 0으로: 노출·ACES·감마 뒤 대략 (0, 0.5, 0.75) — 이전 (0.1, 0.75, 0.86))
+  vec3 c = mix(vec3(0.0, 0.2, 0.4), vec3(0.03, 0.5, 0.8), vHot);
   fragColor = vec4(c, vA);
 }`;
 
