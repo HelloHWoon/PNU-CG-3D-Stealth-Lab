@@ -90,10 +90,12 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
-  if (intro.active) { intro.skip(); return; }   // 생성 연출 중: 아무 키로 건너뛰기(0.5초 뒤부터)
-  if (run.mode === 'dead') { run.skipDeath(); return; }   // 발각 연출 중: 아무 키나 건너뛰기(0.5초 뒤부터)
+  // 연출 중에는 모든 게임 키 무시 — 건너뛰기 없음 (11/28 본인 요청: 이동·앉기·점프 등 아무 키나 누르면 연출이 건너뛰어지던 것)
+  //  (전에는 생성·재시작 연출, 발각 연출이 0.5초 뒤부터, 엘리베이터 연출은 바로 아무 키로 건너뛰기였음: intro.skip / run.skipDeath / run.skipElevator는 남겨 둠)
+  if (intro.active) return;               // 시작·재시작 생성 연출
+  if (run.mode === 'dead') return;        // 발각 연출 (끝나면 게임 오버 화면)
   if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
-  if (run.mode === 'clear' && run.elev && !run.elev.done) { run.skipElevator(); return; }   // 엘리베이터 연출 중: 아무 키로 건너뛰기
+  if (run.mode === 'clear' && run.elev && !run.elev.done) return;   // 엘리베이터 연출 중 (끝나면 통과 화면 — 그때부터 Enter·R)
   if (run.mode === 'clear') {   // 시험 통과: Enter = 다음 시험실(없으면 메인 화면), R = 같은 시험실 다시
     if (e.code === 'Enter') afterClear();
     if (e.code === 'KeyR') retryClear();
@@ -125,7 +127,8 @@ document.getElementById('over').addEventListener('click', (e) => {
   if (act === 'retry' && run.mode === 'clear') retryClear();
 });
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
-renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && run.mode !== 'over') player.lock(); });
+//  1인칭·해킹 모드에서만 (11/28 버그: 통과 화면에서 버튼 말고 배경을 클릭하면 'over'만 빼던 조건에 걸려 잠기면서 마우스가 사라졌음)
+renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && (run.mode === 'fp' || run.mode === 'hack')) player.lock(); });
 // 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청, sfx/ui_click.ogg)
 document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button')) sound.play('click'); });
 // 버튼에 마우스를 올리는 소리 (11/27 본인 요청, sfx/ui_hover.ogg): 버튼에 들어올 때 한 번(버튼 안 글자 사이를 움직일 때는 안 남), 누를 수 없는 버튼은 없음, 40 ms 안에 겹치지 않게
