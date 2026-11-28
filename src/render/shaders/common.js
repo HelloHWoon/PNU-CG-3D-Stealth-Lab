@@ -1,15 +1,15 @@
 // [MINE] 셰이더 공통 조각: 감시 빛 데이터와 그림자 맵 조회(LIGHTS), 깊이 → 뷰 공간 위치 복원(VIEWPOS).
-// 빛(감시 장치)은 최대 3개: 0·1 = 감시 카메라, 2 = 드론. 끄면 세기 uLInt[i] = 0.
+// 빛(감시 장치)은 최대 5개 (11/29: 3 → 5, 2스테이지 = 감시 카메라 4 + 드론 1): 감시 카메라 먼저, 드론 뒤. 끄면 세기 uLInt[i] = 0.
 // 수업 연결: W12 조명(스포트라이트 cos 비교, 1/d² 감쇠), 그림자 맵(PCF), W09 투영·역투영.
 
 export const LIGHTS = /* glsl */`
-#define NL 3
+#define NL 5
 uniform vec3 uLPos[NL];
 uniform vec3 uLDir[NL];
 uniform vec2 uLCos[NL];      // (cos 안쪽, cos 바깥쪽) — 원뿔 가장자리를 부드럽게
 uniform float uLInt[NL];     // 0 = 꺼짐
 uniform mat4 uLVP[NL];       // 빛 시점의 투영 × 뷰 (그림자 맵을 만든 카메라)
-uniform sampler2DShadow uShadow0, uShadow1, uShadow2;   // 비교 샘플러: texture(s, vec3(uv, 내 깊이)) → 0(가려짐)~1(보임)
+uniform sampler2DShadow uShadow0, uShadow1, uShadow2, uShadow3, uShadow4;   // 비교 샘플러: texture(s, vec3(uv, 내 깊이)) → 0(가려짐)~1(보임)
 uniform float uShadowTexel;
 uniform float uSpotBias;    // 깊이 바이어스 (config.shadow.spotBias)
 uniform float uLRange[NL];  // 빛이 닿는 최대 거리 (부피광 구간 자르기, 판정의 range와 같음)
@@ -27,7 +27,9 @@ float pcf4(sampler2DShadow s, vec3 c) {
 float shadowTap(int i, vec3 c, bool soft) {
   if (i == 0) return soft ? pcf4(uShadow0, c) : texture(uShadow0, c);
   if (i == 1) return soft ? pcf4(uShadow1, c) : texture(uShadow1, c);
-  return soft ? pcf4(uShadow2, c) : texture(uShadow2, c);
+  if (i == 2) return soft ? pcf4(uShadow2, c) : texture(uShadow2, c);
+  if (i == 3) return soft ? pcf4(uShadow3, c) : texture(uShadow3, c);
+  return soft ? pcf4(uShadow4, c) : texture(uShadow4, c);
 }
 // 빛 i의 그림자 맵 좌표 (xy = 빛 화면 좌표 0..1, z = 깊이)
 float spotShadowUV(int i, vec3 wp, bool soft, out vec2 luv) {

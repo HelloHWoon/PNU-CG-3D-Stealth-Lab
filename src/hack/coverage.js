@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { rayHitDist } from '../stealth/detect.js';
 
-const N = 8, MAXV = 2 * (3 * N + 3 * 2 * 24);   // 선분 끝점 수 상한: 카메라 3 × 모선 8 + 드론 3 × (경로 24구간 × 2줄)
+const N = 8, MAXV = 2 * (5 * N + 5 * 2 * 24);   // 선분 끝점 수 상한: 빛 5개(11/29: 3 → 5) — 카메라 5 × 모선 8 + 드론 5 × (경로 24구간 × 2줄)
 const u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
 
 export class HackLines {

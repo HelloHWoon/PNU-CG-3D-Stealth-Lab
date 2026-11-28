@@ -20,7 +20,7 @@ export const LAYER = { WORLD: 0, BODY: 1, HAND: 2 };
 const MAXB = { blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendEquationAlpha: THREE.MaxEquation, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide };
 const ADD = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
   depthTest: false, depthWrite: false, transparent: true };   // 해킹 모드 패스: 깊이 검사 없이 더하기
-export const MAX_LIGHTS = 3;   // 셰이더 배열 크기(NL)와 같아야 함
+export const MAX_LIGHTS = 5;   // 셰이더 배열 크기(NL)와 같아야 함 (11/29: 3 → 5)
 
 function depthTarget(size) {
   const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
@@ -67,6 +67,7 @@ export class Pipeline {
       uLInt: { value: new Array(MAX_LIGHTS).fill(0) },
       uLVP: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Matrix4()) },
       uShadow0: { value: this.shadowRTs[0].depthTexture }, uShadow1: { value: this.shadowRTs[1].depthTexture }, uShadow2: { value: this.shadowRTs[2].depthTexture },
+      uShadow3: { value: this.shadowRTs[3].depthTexture }, uShadow4: { value: this.shadowRTs[4].depthTexture },
       uShadowTexel: { value: 1 / S.spotSize }, uSpotBias: { value: S.spotBias }, uLRange: { value: new Array(MAX_LIGHTS).fill(26) },
     });
     // 장면 재질 (모든 메시가 이 하나를 공유, 재질 차이는 정점 속성 aMat)
@@ -131,7 +132,7 @@ export class Pipeline {
     // 해킹 모드: 분석한 감시 카메라의 감시 범위 (지도에서 읽어 바닥 빗금·경계선, 벽 너머 포함) + 선(원뿔 모선·드론 경로) → covRT
     this.covMap = null;          // 감시 범위 지도 (buildCoverageMap에서 만듦)
     this.covMat = mat(covVert, covFrag, { ...MAXB, uniforms: { tCovMap: { value: null }, uMin: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(1, 1) },
-      uCovMask: { value: new THREE.Vector3() }, uHatch: { value: CONFIG.hack.covHatch }, tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() },
+      tCovMap2: { value: null }, uCovMask: { value: new THREE.Vector3() }, uCovMask2: { value: new THREE.Vector3() }, uHatch: { value: CONFIG.hack.covHatch }, tDepth: { value: null }, uRes: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() },
       uMaxY: { value: 4.2 } } });
     this.lineMat = mat(coneLineVert, coneLineFrag, { ...MAXB });
     // 스캔한 단말기의 연결 경로 (바닥 띠, level/terminals.js가 메시를 만들고 이 재질을 씀)
@@ -224,6 +225,7 @@ export class Pipeline {
       if (this.covMap && cm.some(Boolean)) {
         const cu = this.covMat.uniforms;
         cu.tCovMap.value = this.covMap.texture; cu.uCovMask.value.set(cm[0] ? 1 : 0, cm[1] ? 1 : 0, cm[2] ? 1 : 0);
+        cu.tCovMap2.value = (this.covMap2 ?? this.covMap).texture; cu.uCovMask2.value.set(this.covMap2 && cm[3] ? 1 : 0, this.covMap2 && cm[4] ? 1 : 0, 0);
         cu.tDepth.value = this.preRT.depthTexture; cu.uRes.value.set(this.w, this.h); cu.uNearFar.value.set(cam.near, cam.far);
         r.render(this.covMesh ?? sm, cam);   // 위를 보는 면만 따로 뽑은 메시 (벽·천장 조각을 아예 그리지 않음)
       }
@@ -246,9 +248,11 @@ export class Pipeline {
     geo.computeBoundingBox();
     const bb = geo.boundingBox, min = new THREE.Vector2(bb.min.x, bb.min.z), size = new THREE.Vector2(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
     const W = Math.min(1024, Math.ceil(size.x / texel)), H = Math.min(1024, Math.ceil(size.y / texel));
-    this.covMap?.dispose();
-    this.covMap = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true });
-    this.covMap.texture.minFilter = this.covMap.texture.magFilter = THREE.LinearFilter;
+    // 지도 한 장 = RGB 세 채널 = 카메라 3대 (A = 그 자리 가장 높은 면 높이). 카메라 4대 이상이면 두 번째 지도(빛 번호 3·4)를 씀 (11/29)
+    this.covMap?.dispose(); this.covMap2?.dispose(); this.covMap2 = null;
+    const mkMap = () => { const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: true }); t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter; return t; };
+    this.covMap = mkMap();
+    if (cams.some(c => c.slot >= 3)) this.covMap2 = mkMap();
     const U = { uMin: { value: min }, uSize: { value: size }, uMaxY: { value: maxY } };   // maxY: 방 천장 높이 아래 면만 (천장 윗면 제외)
     this.covMat.uniforms.uMaxY.value = maxY;
     const depthM = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: covGenVert, fragmentShader: covGenDepthFrag, uniforms: U, colorWrite: false, side: THREE.DoubleSide });
@@ -258,12 +262,14 @@ export class Pipeline {
         uRange: { value: 26 }, uVP: { value: new THREE.Matrix4() }, uShadow: { value: null }, uBias: { value: CONFIG.shadow.spotBias } } });
     const keep = staticMesh.material, keepClear = r.getClearAlpha(), dummy = new THREE.Camera(), keepCull = staticMesh.frustumCulled;
     staticMesh.frustumCulled = false;   // 지도 패스는 카메라 행렬을 쓰지 않으므로 절두체 컬링을 끔
-    r.setRenderTarget(this.covMap); r.setClearColor(0x000000, 0); r.clear();
-    staticMesh.material = depthM; r.render(staticMesh, dummy);              // 1) 가장 높은 면의 깊이만
+    for (const map of [this.covMap, this.covMap2]) if (map) {
+      r.setRenderTarget(map); r.setClearColor(0x000000, 0); r.clear();
+      staticMesh.material = depthM; r.render(staticMesh, dummy);            // 1) 가장 높은 면의 깊이만 (지도마다)
+    }
     const g = genM.uniforms, d = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
     for (const c of cams) {
-      const lc = this.lightCams[c.slot], rt = this.shadowRTs[c.slot], steps = c.sweep > 0 ? 25 : 1;
-      g.uChan.value.set(c.slot === 0 ? 1 : 0, c.slot === 1 ? 1 : 0, c.slot === 2 ? 1 : 0, 0);
+      const lc = this.lightCams[c.slot], rt = this.shadowRTs[c.slot], steps = c.sweep > 0 ? 25 : 1, ch = c.slot % 3, map = c.slot >= 3 ? this.covMap2 : this.covMap;
+      g.uChan.value.set(ch === 0 ? 1 : 0, ch === 1 ? 1 : 0, ch === 2 ? 1 : 0, 0);
       g.uCos.value.set(Math.cos(THREE.MathUtils.degToRad(c.inner)), Math.cos(THREE.MathUtils.degToRad(c.outer)));
       g.uRange.value = c.range ?? 26; g.uShadow.value = rt.depthTexture;
       for (let k = 0; k < steps; k++) {
@@ -276,7 +282,7 @@ export class Pipeline {
         staticMesh.material = this.depthMat; r.setRenderTarget(rt); r.clear(); r.render(staticMesh, lc);   // 2) 이 방향 그림자 맵 (정적 레벨만)
         g.uPos.value.copy(pos); g.uDir.value.copy(d); g.uVP.value.multiplyMatrices(lc.projectionMatrix, lc.matrixWorldInverse);
         genM.uniformsNeedUpdate = true;                                       // 같은 재질을 연달아 그리므로 균일 변수를 매번 다시 올리게
-        staticMesh.material = genM; r.setRenderTarget(this.covMap); r.render(staticMesh, dummy);           // 3) 지도에 누적
+        staticMesh.material = genM; r.setRenderTarget(map); r.render(staticMesh, dummy);                   // 3) 지도에 누적
       }
     }
     staticMesh.material = keep; r.setClearAlpha(keepClear); r.setRenderTarget(null);

@@ -7,10 +7,11 @@
 import { checkStage } from './kit.js';
 import { MAX_LIGHTS } from '../render/pipeline.js';
 import { STAGE1 } from './stages/stage1.js';
+import { STAGE2 } from './stages/stage2.js';
 import { TEST01 } from './stages/test01.js';
 import { MENU_ROOM } from './stages/menu.js';
 
-export const CAMPAIGN = [STAGE1];
+export const CAMPAIGN = [STAGE1, STAGE2];
 export const LAB = [TEST01];
 export { MENU_ROOM };
 

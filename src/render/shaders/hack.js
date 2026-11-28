@@ -40,6 +40,8 @@ void main() {
     e = max(max(eb.x, eb.y), eb.z);
   } else {
     if (vMax.x <= vMin.x) discard;                    // 상자 경계가 없는 면(바닥 칠 등)은 테두리 없음
+    vec3 hs = vMax - vMin;
+    if (min(min(hs.x, hs.y), hs.z) < 0.05) discard;   // 두께 5 cm 미만 판(컨테이너 골판·테두리 등 장식)은 빼기 — 벽 너머까지 다 겹쳐 그리면 화면이 선으로 덮임 (11/29 2스테이지)
     vec3 d = min(vW - vMin, vMax - vW);               // 축마다 가장 가까운 경계까지 거리
     vec3 w = fwidth(vW) * uWidth + 1e-4;              // 화면 픽셀 → 월드 거리
     vec3 near = 1.0 - smoothstep(w * 0.5, w * 1.5, d);   // 축마다 '경계에 붙어 있음' 정도
@@ -125,6 +127,8 @@ out vec4 fragColor;
 uniform sampler2D tCovMap;       // 감시 범위 지도
 uniform vec2 uMin, uSize;
 uniform vec3 uCovMask;           // 빛 0·1·2 중 표시할 것 (분석한 감시 카메라)
+uniform sampler2D tCovMap2;      // 두 번째 지도: 빛 3·4 (R·G) — 카메라 4대 이상인 방 (11/29)
+uniform vec3 uCovMask2;
 uniform float uHatch;            // 빗금 촘촘함 (1 m당 줄)
 uniform sampler2D tDepth;        // 사전 패스 깊이 (반해상도)
 uniform vec2 uRes;
@@ -133,7 +137,8 @@ uniform float uMaxY;
 float linZ(float d) { float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - (d * 2.0 - 1.0) * (f - n)); }
 void main() {
   vec4 m = texture(tCovMap, (vW.xz - uMin) / uSize);
-  float cov = max(max(m.r * uCovMask.x, m.g * uCovMask.y), m.b * uCovMask.z);
+  vec4 m2 = texture(tCovMap2, (vW.xz - uMin) / uSize);
+  float cov = max(max(max(m.r * uCovMask.x, m.g * uCovMask.y), m.b * uCovMask.z), max(m2.r * uCovMask2.x, m2.g * uCovMask2.y));
   float fcv = fwidth(cov);
   float q = (vW.x + vW.z) * uHatch, fq = fwidth(q);                 // 미분은 분기 전에
   if (vN.y < 0.7 || vW.y > uMaxY || vW.y < m.a - 0.08) discard;      // 위를 보는 면 중 지도에 담긴 가장 높은 면만 (상자 밑 바닥·천장 윗면 제외)

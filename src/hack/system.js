@@ -6,7 +6,7 @@ import { SkillTree } from './skills.js';
 export class HackSystem {
   constructor() {
     this.skills = new SkillTree();
-    this.baseMax = 6; this.regen = 0.5;   // 처리 용량 최대, 초당 회복(세상 시간)
+    this.baseMax = 6; this.regen = 0.2;   // 처리 용량 최대, 초당 회복(세상 시간) — 11/28 본인 결정 0.5 → 0.2: 0.5면 6초에 3이 회복돼 비용 2인 강제 종료로 한 대를 영원히 꺼 둘 수 있었음
     this.reset();
   }
   reset() { this.capacity = this.max; this.cooldowns = {}; this.log = []; }

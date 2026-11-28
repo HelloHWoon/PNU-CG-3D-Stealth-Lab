@@ -104,7 +104,7 @@ export class Devices {
   /** 감시 빛 목록: [감시 카메라..., 드론...] — 렌더(그림자 맵 번호)와 판정이 같은 순서·같은 값을 쓴다 */
   lights(worldTime) {
     const L = this.spotCams.map(c => ({ src: c, name: c.def.name, on: this.isOn(c, worldTime), pos: c.def.pos.clone().addScaledVector(c.dir, 0.25), dir: c.dir,
-      inner: c.def.inner, outer: c.def.outer, intensity: c.def.intensity, range: 26 }));
+      inner: c.def.inner, outer: c.def.outer, intensity: c.def.intensity, range: c.def.range ?? 26 }));   // 감시 거리: 카메라마다 (11/29, 없으면 26 m)
     for (const d of this.drones) L.push({ src: d, name: d.def.name, on: this.droneOn(d, worldTime), pos: d.pos.clone().add(new THREE.Vector3(0, -0.15, 0)), dir: d.dir,
       inner: d.def.inner, outer: d.def.outer, intensity: d.def.intensity, range: d.def.range });
     return L;

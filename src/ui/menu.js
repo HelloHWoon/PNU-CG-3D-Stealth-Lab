@@ -27,7 +27,7 @@ export class Menu {
     });
     // 실험실 방 목록: 데이터에서 만듦 (방을 늘리면 여기는 고칠 필요 없음)
     const esc = (t) => String(t ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    $('labList').innerHTML = labs.map((d, i) => `<button type="button" data-lab="${i}"><b>${esc(d.id)} · ${esc(d.title)}</b><span>${esc(d.goal ?? '')}</span></button>`).join('');
+    $('labList').innerHTML = labs.map((d, i) => `<button type="button" data-lab="${i}"><b>${esc(d.id)} · ${esc(d.title)}${/^STAGE/.test(d.id) ? ' [개발]' : ''}</b><span>${esc(d.goal ?? '')}</span></button>`).join('');   // [개발] = 개발 모드에서만 보이는 캠페인 스테이지
     this.lab.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'back') this.showMain();

@@ -177,11 +177,13 @@ function continueGame() {
   const p = loadProgress(), def = findStage(p?.stage);
   playStage(def && !isLab(def) ? def : CAMPAIGN[0], { saved: p });
 }
+// 개발 모드(npm run dev)에서만: 실험실 창에 캠페인 스테이지도 넣어 바로 고를 수 있게 (11/29 본인 요청 — 배포용 빌드(npm run build)에서는 import.meta.env.DEV = false라 빠짐)
+const DEV_STAGES = import.meta.env.DEV ? CAMPAIGN : [];
 const menu = new Menu({
-  settings, labs: LAB,
+  settings, labs: [...LAB, ...DEV_STAGES],
   onNew: () => playStage(CAMPAIGN[0]),
   onContinue: continueGame,
-  onLab: (def) => playStage(def, { lab: true }),
+  onLab: (def) => playStage(def, { lab: isLab(def) }),   // 개발 모드로 고른 캠페인 스테이지는 캠페인처럼(통과하면 다음 스테이지)
   onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
   onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
@@ -228,7 +230,7 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
   resize();
   loading.set(0.5); await nextFrame();
   // 감시 범위 지도: 감시 카메라마다 회전 전체 범위를 위에서 본 텍스처로 한 번 만들어 둠 (해킹 모드에서 분석한 카메라만 표시)
-  pipe.buildCoverageMap(staticMesh, devices.spotCams.map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: 26 })),
+  pipe.buildCoverageMap(staticMesh, devices.spotCams.map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: c.def.range ?? 26 })),
     { maxY: room.ceiling - 0.05 });   // 천장 높이 아래의 위를 보는 면만 (방마다 천장 높이가 다름)
   loading.set(0.8); await nextFrame();
   if (extra) { extra(); loading.set(0.9); await nextFrame(); }
@@ -238,10 +240,10 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
 }
 /** 셰이더 미리 준비: 해킹 모드 패스·감시 범위·선·발각 합성 분기를 한 번씩 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지) */
 function warmShaders() {
-  hackLines.update(devices.lights(0), { cones: [true, true, true], paths: [true, true, true] }, run.lightColliders());   // 선 셰이더도 미리 컴파일되게
+  hackLines.update(devices.lights(0), { cones: [true, true, true, true, true], paths: [true, true, true, true, true] }, run.lightColliders());   // 선 셰이더도 미리 컴파일되게
   for (const t of terms) t.dev.analyzed = true;   // 단말기 연결 경로 셰이더도
-  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 감시 범위 패스도
-  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 1, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true] });   // 해킹 화면이 다 덮였을 때의 싼 장면 셰이더도
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0.5, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true, true, true] });   // 감시 범위 패스도
+  pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 1, burst: 0, wave: 100, origin: player.pos, covMask: [true, true, true, true, true] });   // 해킹 화면이 다 덮였을 때의 싼 장면 셰이더도
   for (const t of terms) t.dev.analyzed = false;
   hackLines.update([], { cones: [], paths: [] }, []);
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, death: { red: 0.5, tear: 0.5, off: 0.2 } });   // 발각 연출 셰이더도
