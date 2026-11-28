@@ -86,7 +86,9 @@ export class TestRun {
     this.player.place(s.x, s.z, s.yaw, s.pitch);
     this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null; this.elev = null; this.elevator?.reset();
     this.clock.reset(); if (!keepDevices) { this.devices.reset(); this.doors.reset(); } this.hack.reset();
-    if (full) { this.detections = 0; this.clock.real = 0; for (const t of this.targets()) { t.dev.analyzed = false; t.dev.aimT = 0; } }
+    // 분석·스캔 기록(감시 범위 표시·단말기 연결 경로)은 재시작하면 지움 (11/29 본인 요청 — 141번 설계의 '발각 후 다시 해도 유지'를 바꿈)
+    for (const t of this.targets()) { t.dev.analyzed = false; t.dev.aimT = 0; }
+    if (full) { this.detections = 0; this.clock.real = 0; }
     this.events.push({ type: 'reset' });
   }
   say(text) { this.events.push({ type: 'msg', text }); }

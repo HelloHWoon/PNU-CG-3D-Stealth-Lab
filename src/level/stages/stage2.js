@@ -56,6 +56,8 @@ const props = [
   crate(-1.0, -9.2), crate(-4.8, -7.6), crate(1.6, -7.8), crate(8.0, -9.2),
 ];
 const decals = [...parts.flatMap(p => p.decals), ...CAMS.map(c => pole(c.pos, H))];
+// 둥근 모서리 없이 (11/29 성능: 둥근 상자 = 정점 900개 vs 각진 상자 36개 — 컨테이너·짐·벽 수십 개라 정점 대부분이 여기서 나왔음)
+for (const b of props) b[3] = 0;
 const PAINT = [
   line(-14, 5.3, 14, 5.3, 0.15),                                          // 하역장 경계선
   line(GATE[0] - 0.1, WALL_Z - CT.Wd / 2 - 0.4, GATE[1] + 0.1, WALL_Z - CT.Wd / 2 - 0.4, 0.12),   // 게이트 북쪽 정지선

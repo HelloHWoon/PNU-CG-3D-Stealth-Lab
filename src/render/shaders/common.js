@@ -47,6 +47,7 @@ uniform float uTime;
 // 스포트라이트 원뿔: 빛→점 방향과 빛의 축이 이루는 각의 cos을 안쪽/바깥쪽 cos과 비교
 float coneOf(int i, vec3 p, out vec3 L, out float dist) {
   L = uLPos[i] - p; dist = length(L); L /= dist;
+  if (dist > uLRange[i]) return 0.0;   // 감시 거리 밖 = 0 (판정 lightSees와 같은 규칙. 11/29: 카메라별 거리 9 m가 생기며 화면 ≠ 판정이던 것 수정, 먼 화소는 그림자 조회도 건너뜀)
   return smoothstep(uLCos[i].y, uLCos[i].x, dot(-L, uLDir[i]));
 }
 `;
