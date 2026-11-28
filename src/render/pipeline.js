@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { GpuTimer } from '../debug/gpuTimer.js';
 import { worldVert, worldFrag, hackSceneVert, hackSceneFrag } from './shaders/world.js';
-import { depthVert, depthFrag, normalVert, normalFrag, depthBuildVert, depthBuildFrag, normalBuildVert, normalBuildFrag } from './shaders/prepass.js';
+import { depthVert, depthFrag, zPreVert, normalVert, normalFrag, depthBuildVert, depthBuildFrag, normalBuildVert, normalBuildFrag } from './shaders/prepass.js';
 import { particleVert, particleFrag, gridVert, gridFrag } from './shaders/build.js';
 import { sampleSurface } from './buildFx.js';
 import { fsVert } from './shaders/fullscreen.js';
@@ -38,7 +38,7 @@ export class Pipeline {
     this.r = renderer; this.scene = scene;
     this.timer = new GpuTimer(renderer.getContext());
     this.opts = { ao: CONFIG.ssao.on, volume: CONFIG.volume.on, volSteps: CONFIG.volume.steps, half: CONFIG.render.half,
-      scale: CONFIG.render.scale, msaa: CONFIG.render.msaa, volScale: CONFIG.volume.scale };
+      scale: CONFIG.render.scale, msaa: CONFIG.render.msaa, volScale: CONFIG.volume.scale, zpre: CONFIG.render.zPrepass, lightCull: CONFIG.render.lightCull };
     const S = CONFIG.shadow;
 
     // 감시 빛의 그림자 맵과 그 시점 카메라 (원근 투영)
@@ -49,6 +49,10 @@ export class Pipeline {
     for (const rt of this.shadowRTs) { renderer.setRenderTarget(rt); renderer.clear(); }
     renderer.setRenderTarget(null);
     this.lightOn = new Array(MAX_LIGHTS).fill(false);
+    // 빛 컬링(11/29, 설계 기록 179번): 빛마다 '감시 거리까지 자른 원뿔'을 감싸는 구 → 화면 카메라의 절두체와 안 겹치면 그 프레임엔 그림자 맵·화면 조명·부피광에서 뺌
+    this.lightSph = Array.from({ length: MAX_LIGHTS }, () => new THREE.Sphere());
+    this.lightDrawn = 0;   // 성능 표시용: 이번 프레임에 실제로 그린 빛 수
+    this._frustum = new THREE.Frustum(); this._vp = new THREE.Matrix4(); this._keepInt = new Array(MAX_LIGHTS).fill(0);
     // 천장 확산광: 방 전체를 덮는 정사영 그림자 맵
     this.keyDir = new THREE.Vector3(-0.35, 1.0, 0.45).normalize();
     this.keyCam = new THREE.OrthographicCamera(-13, 13, 13, -13, 0.5, 40);
@@ -58,6 +62,7 @@ export class Pipeline {
 
     const mat = (v, f, extra = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: v, fragmentShader: f, ...extra });
     this.depthMat = mat(depthVert, depthFrag); this.depthMat.colorWrite = false;
+    this.zPreMat = mat(zPreVert, depthFrag); this.zPreMat.colorWrite = false;   // 장면 패스 앞 깊이 사전 패스 (같은 해상도)
     this.normalMat = mat(normalVert, normalFrag);
 
     const lightUniforms = () => ({
@@ -173,6 +178,11 @@ export class Pipeline {
       cam.fov = Math.min(170, L.outer * 2 + 6); cam.updateProjectionMatrix();   // 원뿔을 모두 담는 시야각 + 여유 6°
       cam.up.set(0, Math.abs(L.dir.y) > 0.99 ? 0 : 1, Math.abs(L.dir.y) > 0.99 ? 1 : 0);
       cam.position.copy(L.pos); cam.lookAt(L.pos.clone().add(L.dir)); cam.updateMatrixWorld();
+      // 원뿔(꼭짓점 = 빛, 반각 θ = 바깥 각, 길이 R = 감시 거리)을 감싸는 가장 작은 구:
+      //  θ ≤ 45°: 꼭짓점과 바닥 테두리를 지나는 구 — 축 위 t = R / (2cos θ), 반지름 t / θ > 45°: 바닥 원의 중심 R cos θ, 반지름 R sin θ
+      { const th = THREE.MathUtils.degToRad(Math.min(89, L.outer)), R = L.range ?? 26, d = L.dir.clone().normalize();
+        const t = th <= Math.PI / 4 ? R / (2 * Math.cos(th)) : R * Math.cos(th), rad = th <= Math.PI / 4 ? t : R * Math.sin(th);
+        this.lightSph[i].center.copy(L.pos).addScaledVector(d, t); this.lightSph[i].radius = rad + 0.3; }   // 여유 0.3 m (부드러운 경계·법선 오프셋)
       for (const u of this.lightU) {
         u.uLPos.value[i].copy(L.pos); u.uLDir.value[i].copy(L.dir).normalize(); u.uLRange.value[i] = L.range ?? 26;
         u.uLCos.value[i].set(Math.cos(THREE.MathUtils.degToRad(L.inner)), Math.cos(THREE.MathUtils.degToRad(L.outer)));
@@ -314,10 +324,20 @@ export class Pipeline {
     const B = view.build, building = !!B && (B.r < 1e5 || B.dev < 1), roomBuilding = !!B && B.r < 1e5;
     const hackFull = (view.hack || 0) >= 0.999 && !view.death && !building;   // 해킹 화면이 다 덮음: 일반 화면에만 보이는 계산은 건너뜀
     if (building) { const wu0 = this.worldMat.uniforms; wu0.uBuildR.value = B.r; wu0.uBuildO.value.copy(B.o); wu0.uBuildDir.value.copy(B.dir); wu0.uBuildDev.value = B.dev; }
-    // 1) 그림자 맵: 빛 시점에서 깊이만 (꺼진 빛은 건너뜀)
+    // 0) 빛 컬링: 감시 거리까지의 원뿔을 감싼 구가 화면 절두체 밖이면, 그 빛이 닿는 곳(= 원뿔 안)이 화면에 한 화소도 없음
+    //  → 그림자 맵을 건너뛰고 화면 조명·부피광에서 세기 0 (렌더가 끝나면 되돌림). 판정은 CPU(stealth/detect.js)라 영향 없음
+    const cull = this.opts.lightCull && !view.cctv;   // 감시 카메라 시점(메뉴 컷 2)은 짧은 연출이라 그대로
+    if (cull) { this._vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this._frustum.setFromProjectionMatrix(this._vp); }
+    const drawLight = this.lightOn.map((on, i) => on && (!cull || this._frustum.intersectsSphere(this.lightSph[i])));
+    this.lightDrawn = drawLight.filter(Boolean).length;
+    for (let i = 0; i < MAX_LIGHTS; i++) {
+      this._keepInt[i] = this.worldMat.uniforms.uLInt.value[i];
+      if (!drawLight[i]) for (const u of this.lightU) u.uLInt.value[i] = 0;
+    }
+    // 1) 그림자 맵: 빛 시점에서 깊이만 (꺼진 빛·화면에 안 닿는 빛은 건너뜀)
     sc.overrideMaterial = roomBuilding ? this.depthBuildMat : this.depthMat;
     t.begin('그림자');
-    this.lightCams.forEach((lc, i) => { if (!this.lightOn[i]) return; r.setRenderTarget(this.shadowRTs[i]); r.clear(); r.render(sc, lc); });
+    this.lightCams.forEach((lc, i) => { if (!drawLight[i]) return; r.setRenderTarget(this.shadowRTs[i]); r.clear(); r.render(sc, lc); });
     if (!hackFull) { r.setRenderTarget(this.keyRT); r.clear(); r.render(sc, this.keyCam); }   // 천장광 그림자는 장면 패스(일반 화면)에서만 씀
     t.end();
     this.worldMat.uniforms.uKeyVP.value.multiplyMatrices(this.keyCam.projectionMatrix, this.keyCam.matrixWorldInverse);
@@ -361,8 +381,12 @@ export class Pipeline {
     }
     // 생성 연출 중 빈 공간은 검정이 아니라 옅은 회백색 + 바닥 격자 (11/27: 검은 공간 = '화면 꺼짐'처럼 읽힘, 흰 방과 밝기 차이로 눈부심)
     if (building) r.setClearColor(this.voidColor, 1); else r.setClearColor(0x000000, 1);
+    r.setRenderTarget(this.hdrRT); r.clear();
+    // 깊이 사전 패스 (11/29 성능): 생성 연출(면이 discard로 잘림)·해킹 화면(싼 셰이더)에서는 이득이 없어 건너뜀
+    //  장면 재질은 깊이 검사 '≤'(three 기본)라 사전 패스와 같은 깊이의 맨 앞 면만 통과 → 뒤에 가려진 면은 조명 계산 전에 버려짐
+    if (this.opts.zpre && !building && !hackFull) { sc.overrideMaterial = this.zPreMat; r.render(sc, cam); sc.overrideMaterial = null; }
     if (hackFull) sc.overrideMaterial = this.hackSceneMat;
-    r.setRenderTarget(this.hdrRT); r.clear(); r.render(sc, cam);
+    r.render(sc, cam);
     sc.overrideMaterial = null;
     for (const [m, keep] of swapped) m.material = keep;
     if (building) {
@@ -403,5 +427,6 @@ export class Pipeline {
     cu.uSmooth.value = view.smoothHack ? 1 : 0; cu.uGlitch.value = view.glitch || 0;
     this.fs(hack > 0 ? this.compHackMat : dth ? this.compDeathMat : (view.glitch || 0) > 0 ? this.compBuildMat : this.compMat, null);
     t.end();
+    for (let i = 0; i < MAX_LIGHTS; i++) for (const u of this.lightU) u.uLInt.value[i] = this._keepInt[i];   // 빛 컬링으로 0으로 둔 세기 되돌림
   }
 }

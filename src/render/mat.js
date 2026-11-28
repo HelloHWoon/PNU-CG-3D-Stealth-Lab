@@ -7,4 +7,8 @@ export const MAT = {
   RED_GLOW: 4,  // 빨간 발광 (렌즈·레이저)
   WHITE: 5,     // 흰 무광 (엄폐물·로봇 몸, 이음매 없음)
   PAINT: 6,     // 바닥 칠 (주차선 등) — 흰 무광과 같은 조명, 회색 반사율, 외곽선 없음 (11/27)
+  // 하얀 컨테이너 (11/29 성능): 옆면 골판·위아래 테두리·문 끝 장식을 상자 대신 셰이더 무늬로 (level/container.js, shaders/world.js containerPattern)
+  CONTAINER: 7,         // 문 장식 없음 (옆면 골판·테두리만)
+  CONTAINER_DOOR_P: 8,  // 문 끝 = 긴 축의 + 쪽 끝면
+  CONTAINER_DOOR_N: 9,  // 문 끝 = 긴 축의 − 쪽 끝면
 };

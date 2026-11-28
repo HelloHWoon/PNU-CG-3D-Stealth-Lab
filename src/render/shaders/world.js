@@ -13,6 +13,7 @@ out vec3 vN;
 out vec3 vMin;
 out vec3 vMax;
 flat out int vMat;
+invariant gl_Position;   // 깊이 사전 패스(prepass.js zPreVert)와 같은 식·같은 깊이가 보장되게 (11/29)
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vW = w.xyz;
@@ -72,6 +73,48 @@ float boxEdge() {
   return max(max(near.x * near.y, near.y * near.z), near.z * near.x);
 }
 
+// 하얀 컨테이너 무늬 (11/29 성능, 설계 기록 179번): 골판 8줄·위아래 테두리·문 끝(이음매·잠금 막대 4개·손잡이)을 상자 대신 여기서 그림.
+//  몸통 상자의 범위(vMin·vMax)에서 긴 축·길이 방향 좌표 u·높이 y·폭 방향 좌표 c를 얻고, 옛 상자 장식의 모서리 자리에 외곽선(boxEdge와 같은 fwidth 픽셀 폭)
+//  + 홈·막대에 옅은 그늘. 화면에서 몇 픽셀이든 같은 식이라 거리에 따라 모양이 바뀌지 않음(LOD의 '갑자기 바뀜' 없음)
+//  반환: x = 외곽선 세기 0..1, y = 밝기 배율. doorSide = 문 끝면의 방향(+1 / −1, 0 = 문 없음)
+float lineAt(float q, float at, float w) { return 1.0 - smoothstep(w * 0.5, w * 1.5, abs(q - at)); }
+vec2 containerPattern(vec3 n, float doorSide) {
+  vec3 sz = vMax - vMin, mid = (vMin + vMax) * 0.5;
+  bool ax = sz.x >= sz.z;                                 // 긴 축이 x인가
+  float u = ax ? vW.x - vMin.x : vW.z - vMin.z, L = ax ? sz.x : sz.z;
+  float c = ax ? vW.z - mid.z : vW.x - mid.x;              // 폭 방향 (가운데 0)
+  float y = vW.y - vMin.y, H = sz.y;
+  // 미분은 분기 전에 (화소 묶음 안에서 갈라지면 값이 정의되지 않음)
+  float wu = fwidth(u) * 1.1 + 1e-4, wy = fwidth(y) * 1.1 + 1e-4, wc = fwidth(c) * 1.1 + 1e-4;
+  float side = ax ? abs(n.z) : abs(n.x), endN = ax ? n.x : n.z;
+  float ln = 0.0, shade = 1.0;
+  if (side > 0.5) {                                        // 긴 옆면: 골판 + 위아래 테두리
+    float m = 0.23, pitch = (L - 2.0 * m) / 8.0, hw = 0.28;   // 옛 장식과 같은 배치 (가장자리 23 cm 띄우고 8줄, 골판 폭 = 간격의 56 %)
+    float t = (u - m) / pitch, f = fract(t) - 0.5;
+    float inU = step(0.0, t) * step(t, 8.0), inY = step(0.2, y) * step(y, H - 0.2);
+    float inRib = step(abs(f), hw) * inU;
+    ln = max(ln, (1.0 - smoothstep(wu * 0.5, wu * 1.5, abs(abs(f) - hw) * pitch)) * inU * inY);   // 골판 세로 모서리
+    ln = max(ln, max(lineAt(y, 0.2, wy), lineAt(y, H - 0.2, wy)) * inRib);                          // 골판 위아래 끝
+    ln = max(ln, max(lineAt(y, 0.16, wy), lineAt(y, H - 0.16, wy)) * step(0.1, u) * step(u, L - 0.1));   // 위아래 테두리 띠
+    shade = mix(0.955, 1.0, max(inRib, 1.0 - inY * inU));                                           // 골판 사이 홈은 살짝 어둡게 (옛 AO 그늘 대신)
+  } else if (doorSide != 0.0 && endN * doorSide > 0.5) {   // 문 끝면: 가운데 이음매 + 잠금 막대 4개 + 손잡이
+    float inY = step(0.2, y) * step(y, H - 0.2);
+    ln = max(ln, lineAt(c, 0.0, wc) * inY);
+    for (int k = 0; k < 4; k++) {
+      float zz = k == 0 ? -0.85 : k == 1 ? -0.42 : k == 2 ? 0.42 : 0.85;
+      float inBarY = step(0.15, y) * step(y, H - 0.15);
+      float inBar = step(abs(c - zz), 0.022) * inBarY;
+      ln = max(ln, max(lineAt(c, zz - 0.022, wc), lineAt(c, zz + 0.022, wc)) * inBarY);
+      shade = min(shade, mix(1.0, 0.86, inBar));
+      float h0 = zz > 0.0 ? zz + 0.01 : zz - 0.21, h1 = h0 + 0.2;                                   // 손잡이: 막대에서 바깥쪽으로 20 cm, 높이 1.05 m
+      float inHx = step(h0, c) * step(c, h1), inHy = step(1.025, y) * step(y, 1.075);
+      ln = max(ln, max(lineAt(y, 1.025, wy), lineAt(y, 1.075, wy)) * inHx + max(lineAt(c, h0, wc), lineAt(c, h1, wc)) * inHy);
+      shade = min(shade, mix(1.0, 0.86, inHx * inHy));
+    }
+  }
+  return vec2(clamp(ln, 0.0, 1.0), shade);
+}
+
 void main() {
 #ifdef BUILD
   // 2.8 cm 가로 조각마다 다른 시차 → 경계가 매끈한 원이 아니라 가는 선들이 차례로 들어차며 생김 (지직거림과 같은 '선' 언어)
@@ -115,8 +158,10 @@ void main() {
   redAmt = clamp(redAmt, 0.0, 1.0);
 
   vec3 col;
-  if (vMat == 0 || vMat == 5 || vMat == 6) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율
+  if (vMat == 0 || vMat >= 5) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율 / 7~9 = 컨테이너 무늬
     vec3 alb = vMat == 6 ? vec3(0.6, 0.6, 0.58) : vec3(0.95);
+    vec2 pat = vec2(0.0, 1.0);
+    if (vMat >= 7) { pat = containerPattern(n, vMat == 8 ? 1.0 : vMat == 9 ? -1.0 : 0.0); alb *= pat.y; }
     if (vMat == 0) {
       vec2 q = abs(n.y) > 0.5 ? vW.xz : (abs(n.x) > 0.5 ? vW.zy : vW.xy);
       vec2 g = abs(fract(q / 1.5) - 0.5);
@@ -125,7 +170,7 @@ void main() {
     vec3 base = alb * (amb * ao * 0.95 + vec3(1.0, 0.99, 0.97) * kd * 0.45);
     // 감마 보정이 어두운 값을 크게 끌어올리므로(0.03 → 0.2) 초록·파랑을 거의 다 빼야 진한 빨강이 된다
     col = mix(base, base * vec3(0.9, 0.012, 0.01), redAmt * 0.98) + alb * spots * 0.04;
-    col *= 1.0 - 0.5 * boxEdge();               // 물체 외곽선: 벽·바닥과 구분
+    col *= 1.0 - 0.5 * max(boxEdge(), pat.x * 0.9);   // 물체 외곽선: 벽·바닥과 구분 (+ 컨테이너 무늬 선)
     if (uHatchOwn > -2 && covered > 0.08) {    // 해킹한 카메라 화면: 다른 감시 빛이 닿는 곳에 빗금
       float hatch = step(0.7, fract((vW.x + vW.z) * 1.6));
       col += RED * hatch * 0.9 * clamp(covered * 3.0, 0.0, 1.0);

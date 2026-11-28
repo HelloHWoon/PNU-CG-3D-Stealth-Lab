@@ -84,7 +84,7 @@ const bench = new Bench();
 // 성능 표시(F3) 중에만 쓰는 비교 키: 값을 바꿔 가며 GPU 시간을 재기 위함
 const CYCLE = { scale: [1, 0.85, 0.7], msaa: [4, 2, 0], volScale: [0.5, 0.25], volSteps: [12, 8, 16] };
 const next = (arr, v) => arr[(arr.indexOf(v) + 1) % arr.length];
-const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scale * 100)}% MSAA ${o.msaa} AO ${o.ao ? 'O' : 'X'} 부피광 ${o.volume ? `${o.volScale}×${o.volSteps}` : 'X'}`; };
+const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scale * 100)}% MSAA ${o.msaa} AO ${o.ao ? 'O' : 'X'} 부피광 ${o.volume ? `${o.volScale}×${o.volSteps}` : 'X'} 깊이선행 ${o.zpre ? 'O' : 'X'} 빛컬링 ${o.lightCull ? 'O' : 'X'}`; };
 
 // ---------------- 입력 ----------------
 addEventListener('keydown', (e) => {
@@ -114,6 +114,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') { o.msaa = next(CYCLE.msaa, o.msaa); pipe.resize(); }
   if (e.code === 'KeyJ') { o.volScale = next(CYCLE.volScale, o.volScale); pipe.resize(); }
   if (e.code === 'KeyK') o.volSteps = next(CYCLE.volSteps, o.volSteps);
+  if (e.code === 'KeyZ') o.zpre = !o.zpre;   // 깊이 사전 패스 켬/끔 비교 (11/29)
+  if (e.code === 'KeyL') o.lightCull = !o.lightCull;   // 빛 컬링 켬/끔 비교 (11/29)
   if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
 // 재시작(발각 후): 플레이어는 바로 처음 자리, 장치는 사라졌다가 처음 자리에 다시 생성 (생성 연출 재시작판)
@@ -279,6 +281,17 @@ function frame(now) {
   else if (screen === 'game' && !paused) {
     step(dt);
     if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
+  } else if (screen === 'game' && paused) {
+    // 일시 정지: 세상은 멈춘 채 마지막 장면을 다시 그림 (11/29 버그: Alt+Tab·창 크기 변경 뒤 일시 정지 화면 뒤가 하얗게 변함)
+    //  원인: 일시 정지 중에는 그리지 않아 화면이 '마지막으로 보낸 그림'에 기대고 있었음 — 창이 가려지면 브라우저가 그 그림을 버리고,
+    //  크기 변경은 캔버스를 지움 → 빈 캔버스 뒤의 페이지 배경(#dcdcdc)이 보임. 사건 직후 1초는 매 프레임, 그 밖에는 초당 4번만(전력 절약)
+    pauseT += dt;
+    if (redrawT > 0 || pauseT >= 0.25) {
+      pauseT = 0;
+      if (intro.active) stepIntro(0);                                       // 연출 중 멈춤(시작 직후 마우스 잠금 실패 포함): 연출의 지금 모습 그대로
+      else if (lastDraw && lastDraw[0] === fpCam) pipe.render(lastDraw[0], lastDraw[1]);
+    }
+    redrawT -= dt;
   }
   sound.update(dt, run, player, screen === 'game' && !paused && !intro.active, screen === 'game' && !paused ? intro : null);
   document.body.classList.toggle('intro', intro.active && screen === 'game');
@@ -290,6 +303,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 let lastLights = [];
+/** 게임 화면 그리기: 마지막으로 그린 카메라·설정을 기억해 일시 정지 중에도 같은 장면을 다시 그릴 수 있게 */
+let lastDraw = null, redrawT = 0, pauseT = 0;
+function draw(cam, view) { lastDraw = [cam, view]; pipe.render(cam, view); }
+// 창이 가려졌다 돌아옴(Alt+Tab)·포커스·크기 변경: 1초 동안 매 프레임 다시 그림
+for (const ev of ['focus', 'blur', 'resize', 'pageshow']) addEventListener(ev, () => { redrawT = 1; });
+document.addEventListener('visibilitychange', () => { redrawT = 1; });
 /** 시작 생성 연출: 생성 경계가 방 끝까지 가는 거리 = 내 위치에서 가장 먼 방 모서리 */
 /** 카메라가 보는 방향의 수평 성분 (생성 평면이 밀려갈 방향) */
 const flatDir = (q) => { const v = new THREE.Vector3(0, 0, -1).applyQuaternion(q); const d = new THREE.Vector2(v.x, v.z); return d.lengthSq() < 1e-6 ? new THREE.Vector2(0, -1) : d.normalize(); };
@@ -343,7 +362,7 @@ function stepIntro(dt) {
   let L = devices.lights(clock.world);
   if (s.light < 1) L = L.map(l => (s.light > 0 ? { ...l, intensity: l.intensity * s.light } : { ...l, on: false }));
   lastLights = L; pipe.setLights(L);
-  pipe.render(fpCam, { covMask: null, cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: s.hack, burst: s.burst, wave: s.wave, origin: player.pos,
+  draw(fpCam, { covMask: null, cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: s.hack, burst: s.burst, wave: s.wave, origin: player.pos,
     death: s.death, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: origin, dir, dev: s.dev } });
   if (s.done && s.kind === 'build') run.events.push({ type: 'title' });   // 다 생긴 뒤 큰 제목
 }
@@ -364,7 +383,7 @@ function step(dt) {
   const cov = run.hackMix > 0 ? run.coverageInfo(lastLights) : null;
   if (cov) hackLines.update(lastLights, cov, run.lightColliders());
   const covMask = cov ? cov.hatch : null;
-  pipe.render(fpCam, { covMask, cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
+  draw(fpCam, { covMask, cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
     hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null });
 }
 /** 메인 메뉴 연출 한 프레임: 규칙(발각·조작)은 돌리지 않고 장치만 움직이며, 연출이 고른 카메라로 그림 */
@@ -380,7 +399,7 @@ function stepMenu(dt) {
   pipe.setLights(lastLights);
   const cov = v.hack > 0 ? run.coverageInfo(lastLights) : null;
   if (cov) hackLines.update(lastLights, cov, room.colliders);
-  pipe.render(v.cam, { covMask: cov ? cov.hatch : null, cctv: v.cctv, hatchOwn: v.hatchOwn, alarm: 0, timeScale: clock.scale,
+  draw(v.cam, { covMask: cov ? cov.hatch : null, cctv: v.cctv, hatchOwn: v.hatchOwn, alarm: 0, timeScale: clock.scale,
     hack: v.hack, burst: v.burst, wave: v.wave, origin: v.origin, death: null });
   lastView = v;
 }
@@ -388,7 +407,7 @@ let lastView = null;
 function perfText() {
   const o = pipe.opts, now = performance.now();
   return `${fps.toFixed(0)} fps · 화면 ${pipe.screenW}×${pipe.screenH} · 3D ${pipe.w}×${pipe.h} · SSAO ${pipe.hw}×${pipe.hh} · 부피광 ${pipe.vw}×${pipe.vh}\n${pipe.timer.text(fps)}\n`
-    + `[U] 3D 해상도 ${Math.round(o.scale * 100)}% · [M] MSAA ${o.msaa} · [O] AO ${o.ao ? '켬' : '끔'} · [V] 부피광 ${o.volume ? '켬' : '끔'} · [J] 부피광 해상도 ${o.volScale} · [K] 원뿔당 표본 ${o.volSteps}\n${bench.text(now)}`;
+    + `[U] 3D 해상도 ${Math.round(o.scale * 100)}% · [M] MSAA ${o.msaa} · [O] AO ${o.ao ? '켬' : '끔'} · [V] 부피광 ${o.volume ? '켬' : '끔'} · [J] 부피광 해상도 ${o.volScale} · [K] 원뿔당 표본 ${o.volSteps} · [Z] 깊이 사전 패스 ${o.zpre ? '켬' : '끔'} · [L] 빛 컬링 ${o.lightCull ? '켬' : '끔'} (그린 빛 ${pipe.lightDrawn}/${pipe.lightOn.filter(Boolean).length})\n${bench.text(now)}`;
 }
 requestAnimationFrame(frame);
 
