@@ -95,6 +95,26 @@ export function slideDoor(id, name, { x0, x1, z, h = 2.2, H = 3.2, t = 0.15, dir
 
 // ---- 단말기 ----
 const FACE = { '+z': [0, 1], '-z': [0, -1], '+x': [1, 0], '-x': [-1, 0] };
+
+// ---- 3스테이지 상호작용 (11/29, 설계 기록 185번): 카드키 줍기 · 카드 리더 · 키패드 — 모두 단말기의 종류(kind)로 같은 조준·괄호 안내를 씀 ----
+/** 집는 물건 (카드키 등). 그리기는 main.js가 room.items로 따로(주우면 사라짐). pos = 물건 자리, item = 물건 id */
+export function pickupAt(name, [x, y, z], { item, label = name } = {}) {
+  return {
+    items: [{ id: item, name: label, pos: [x, y, z] }],
+    terminal: { name, short: label, kind: 'pickup', item, pos: [x, y, z], face: [0, 0, 1], aimY: y, range: 1.8, opens: null, boxes: [] },
+  };
+}
+/** 벽 패널 (카드 리더·키패드): 벽 면 앞의 작은 검은 판 + 청록 화면. kind = 'reader'(물건 item 필요) | 'keypad'(비밀번호) */
+export function wallPanelAt(name, x, zc, { face = '+z', kind, opens, item = null, short = null, y = 1.25 } = {}) {
+  const [fx, fz] = FACE[face], ax = fx !== 0;
+  const box = (off, half, yy, hy) => [[x + fx * off, yy, zc + fz * off], ax ? [half[1], hy, half[0]] : [half[0], hy, half[1]]];
+  const body = box(0.03, [0.11, 0.03], y, 0.16), screen = box(0.062, [0.08, 0.004], y + 0.05, kind === 'keypad' ? 0.04 : 0.06);
+  return {
+    props: [[...body, MAT.BLACK, 0]],
+    decals: [[...screen, MAT.CYAN]],
+    terminal: { name, short: short ?? name, kind, item, pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], aimY: y, range: 1.8, opens, boxes: [body, screen] },
+  };
+}
 /**
  * 단말기: 몸체·화면 틀(소품) + 화면(그리기만) + 상호작용 위치. (x, zc) = 몸체 중심, face = 화면이 보는 쪽('+z' 등)
  * opens = 이 단말기로 여는 문 id, short = 짧은 이름(꼬리표용, 예: 'T-1')
@@ -130,6 +150,7 @@ export function makeRoom({ xh, zh, exit, exitKind = 'laser', exitName, H = 4.6, 
     decals: [...decals, ...all.flatMap(p => p.decals ?? [])],
     paint,
     terminals: all.filter(p => p.terminal).map(p => p.terminal),
+    items: all.flatMap(p => p.items ?? []),   // 집을 수 있는 물건 (3스테이지 카드키)
     doors: all.filter(p => p.door).map(p => p.door),
     exit: { door: 'exit', box: ex.exitBox ?? exitBox(zh, exit) },
   };
@@ -162,8 +183,12 @@ export function checkStage(def, maxLights = 3) {
   for (const t of def.terminals ?? []) if (t.opens && !ids.has(t.opens)) err.push(`${t.name}: 없는 문(${t.opens})을 엶`);
   if (def.exit && !ids.has(def.exit.door)) err.push(`출구 문(${def.exit.door})이 없음`);
   if (def.exit && !(def.terminals ?? []).some(t => t.opens === def.exit.door)) err.push('출구 문을 여는 단말기가 없음');
-  const nl = (def.cameras ?? []).filter(c => c.kind === 'spot').length + (def.drones ?? []).length;
-  if (nl > maxLights) err.push(`감시 빛 ${nl}개 > 최대 ${maxLights}개 (셰이더 배열 크기)`);
+  // 감시 빛 개수: 구역(zone)이 있으면 구역마다 (3스테이지: 에어 샤워에서 빛 세트를 바꿔 끼움 — 한 번에 그리는 빛만 셰이더 배열 크기 안이면 됨)
+  const lights = [...(def.cameras ?? []).filter(c => c.kind === 'spot'), ...(def.drones ?? [])];
+  for (const z of new Set(lights.map(l => l.zone ?? null))) {
+    const nl = lights.filter(l => (l.zone ?? null) === z || (l.zone ?? null) === null).length;
+    if (nl > maxLights) err.push(`감시 빛 ${nl}개${z ? ` (구역 ${z})` : ''} > 최대 ${maxLights}개 (셰이더 배열 크기)`);
+  }
   if (err.length) throw new Error(`[${def.id}] 시험실 데이터 오류\n · ${err.join('\n · ')}`);
   return def;
 }

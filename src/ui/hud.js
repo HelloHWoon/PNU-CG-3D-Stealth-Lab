@@ -27,7 +27,7 @@ export class Hud {
     this.gauges = new ExpoGauges();   // 감시 장치마다 노출 게이지 (장치 위에 표시)
     this.timers = new HackTimers();   // 해킹으로 꺼진 장치의 남은 시간 (원형 타이머)
     this.term = new TerminalInfo();   // 단말기를 바라보면 연결된 문 표시 (11/27)
-    this.el = Object.fromEntries(['fade', 'over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big']
+    this.el = Object.fromEntries(['fade', 'over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big', 'keypad', 'rec', 'ts', 'camHint']
       .map(k => [k, $(k)]));
     const b = this.el.big;
     this.bigEl = { k: b.querySelector('.bkk'), t: b.querySelector('.bt'), s: b.querySelector('.bs'), h: b.querySelector('.bh') };
@@ -54,6 +54,7 @@ export class Hud {
       // 단말기로 문을 엶: 출구 문이면 '출구 개방', 아니면 '관리실 문 열림' (화면 위쪽, 1.8초)
       if (ev.type === 'open') this.big('exit', ev.exit ? { t: '출구 개방', s: `${esc(ev.door)} · <span class="m">${esc(ev.term)}</span>` }
         : { t: `${ev.door} ${ev.done}`, s: `<span class="m">${esc(ev.term)}</span>` }, 1.8);
+      if (ev.type === 'pickup') this.big('exit', { t: `${ev.name} 획득`, s: '' }, 1.6);
       if (ev.type === 'over') {
         // 게임 오버: 큰 '발각' 아래 재시작 버튼. 버튼을 누를 수 있게 마우스 잠금을 풂
         setHTML(e.over, `<button type="button" data-act="restart">재시작</button><br><span class="dim">Enter / Space / R</span>`);
@@ -63,7 +64,7 @@ export class Hud {
       }
       if (ev.type === 'clear') {
         this.clearDark = !!ev.dark;   // 엘리베이터: 어두워진 화면 위에 밝은 글자
-        const an = run.devices.targets().filter(t => t.dev.analyzed).length, all = run.devices.targets().length;
+        const an = run.devices.allTargets().filter(t => t.dev.analyzed).length, all = run.devices.allTargets().length;
         this.big('clear', { k: room.id, t: '시험 통과',
           s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`,
           h: '' });
@@ -102,7 +103,9 @@ export class Hud {
     setText(e.hRoom, `${room.id} · ${room.title}`);
     // 목표: 다음에 쓸 단말기 → 그 단말기가 여는 문 (다 열었으면 출구로)
     const nt = run.nextTerminal(), nd = nt && run.doors.byId[nt.opens];
-    setHTML(e.hGoal, `<span>목표</span>${nt ? `${esc(nt.name)} → ${esc(nd.name)} ${nd.verb.act}` : '출구로 나가기'}`);
+    const goal = !nt ? '출구로 나가기' : nt.kind === 'pickup' ? `${esc(nt.name)} 줍기`
+      : nt.kind === 'keypad' ? `${esc(nt.name)} 비밀번호 → ${esc(nd.name)} ${nd.verb.act}` : `${esc(nt.name)} → ${esc(nd.name)} ${nd.verb.act}`;
+    setHTML(e.hGoal, `<span>목표</span>${goal}${run.items.size ? `<em class="inv">소지: ${[...run.items].map(i => esc(run.itemName(i))).join(', ')}</em>` : ''}`);
     setHTML(e.hAn, `분석한 장치<em>${an} / ${all}</em>${Array.from({ length: all }, (_, i) => `<i class="${i < an ? 'on' : ''}"></i>`).join('')}`);
     setHTML(e.hdet, `발각<em>${run.detections}</em>회`);
     setText(e.capNum, `${Math.floor(H.capacity)} / ${H.max}`);
@@ -115,6 +118,21 @@ export class Hud {
       [...e.capCells.children].forEach((c, i) => { c.firstChild.style.width = `${(THREE.MathUtils.clamp(H.capacity - i, 0, 1) * 100).toFixed(0)}%`; });
     }
 
+    // 키패드 입력 창 (11/29): 4칸 + 안내. 세상은 그대로 흐름
+    const kp = run.keypad;
+    setHidden(e.keypad, !kp); document.body.classList.toggle('kp', !!kp);
+    if (kp) setHTML(e.keypad, `<div class="kt">${esc(kp.term.short)} · ${esc(run.doors.byId[kp.term.opens].name)}</div>`
+      + `<div class="kd">${[0, 1, 2, 3].map(i => `<i>${kp.entry[i] ?? ''}</i>`).join('')}</div>`
+      + `<div class="kh">[0–9] 입력 · [Backspace] 지우기 · [E] 닫기 — 입력하는 동안에도 감시는 계속됨</div>`);
+    // 시점 보기 (11/29): 감시 카메라 화면 표시(예전 시제품의 #rec·#ts·#camHint 재사용) — 해킹 모드 정보 층은 숨김
+    const vw = run.viewing;
+    document.body.classList.toggle('cam', !!vw);
+    if (vw) {
+      setHTML(e.rec, `<i></i>${esc(vw.t.name)} · 시점 보기`);
+      setText(e.ts, `남은 ${Math.max(0, vw.left).toFixed(1)}초`);
+      // 게이지는 숨기므로 내 몸이 감시에 걸리면 여기 경고 (보는 동안에도 세상은 해킹 모드 속도로 흐름)
+      setHTML(e.camHint, (run.expo > 0.01 ? `<b class="warn">⚠ 내 몸 노출 ${Math.round(run.expo * 100)}%</b> · ` : '') + '[마우스] 카메라 돌리기 · [E] / [Tab] 끝');
+    }
     // 단말기 정보: 바라본 단말기의 괄호·꼬리표 + 연결된 문 틀 / 해킹 모드의 단말기·문 꼬리표 (ui/terminalInfo.js)
     this.term.update(run, cam, { hack, dead });
     // 첫 시험실: 해킹 모드를 한 번 켤 때까지 [Tab] 안내

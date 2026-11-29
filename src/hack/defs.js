@@ -22,5 +22,19 @@ export const HACKS = {
     /** 이미 꺼져 있으면 다시 걸 필요 없음 */
     blocked(target, ctx) { return target.dev.offUntil > ctx.world ? '이미 꺼져 있음' : null; },
   },
+  // 시점 보기 (11/29 3스테이지 — 123번 결정 D3에서 해킹 종류 후보로 미뤄 둔 '카메라 화면 보기'): 그 감시 카메라의 눈으로 봄.
+  //  화면 = 그 카메라 시점(뷰 행렬 교체) + 감시 카메라 화면 효과. 마우스로 카메라를 돌릴 수 있고(회전 범위 안), 감시 원뿔도 같이 돎(화면 = 판정).
+  //  해킹 모드 안에서 쓰므로 세상은 0.1배 — duration은 실제 시간(초). 벽 너머 방의 글자(비밀번호)처럼 테두리 투시로는 안 보이는 것을 읽는 용도
+  view: {
+    id: 'view',
+    name: '시점 보기',
+    describe: (s) => `${s.duration}초 동안 이 카메라의 눈으로 봄`,
+    targets: ['cctv'],
+    cost: 1,
+    cooldown: 0,
+    stats: { duration: 6 },
+    apply(target, stats) { return { view: true, duration: stats.duration }; },   // 화면 전환은 규칙(game/test.js enterView)이 함
+    blocked(target, ctx) { return target.dev.offUntil > ctx.world ? '꺼져 있음 (볼 수 없음)' : null; },
+  },
 };
-export const HACK_ORDER = ['shutdown'];   // 정보 창에 보일 순서 (숫자 키 1, 2, …)
+export const HACK_ORDER = ['shutdown', 'view'];   // 정보 창에 보일 순서 (숫자 키 1, 2, …) — 시험실이 허용한 것만 보임(TestRun.hackList)

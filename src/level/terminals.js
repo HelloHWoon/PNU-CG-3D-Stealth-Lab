@@ -104,10 +104,10 @@ export function terminalTargets(room, doors, mk, ribbonMat) {
     const from = T.pos.clone().addScaledVector(T.face, 0.35);
     const pts = floorPath(room, from, door.center);
     const path = new THREE.Mesh(ribbonGeometry(pts), ribbonMat); path.frustumCulled = false;
-    const center = T.pos.clone().addScaledVector(T.face, -0.2); center.y = 0.7;   // 단말기 전체의 가운데 (대상 틀·정보 창 위치) — 반지름 0.75로 틀이 몸체 전체를 감쌈
+    const center = T.pos.clone().addScaledVector(T.face, -0.2); center.y = T.kind ? T.aimY : 0.7;   // 단말기 전체의 가운데 (대상 틀·정보 창 위치) — 벽 패널(카드 리더·키패드)은 패널 높이
     // 조준 판정 상자: 몸체·화면 틀·화면 (5 cm 여유) — 단말기 전체 어디를 봐도 고를 수 있게
     const pick = T.boxes.map(([c, h]) => new THREE.Box3(new THREE.Vector3(c[0] - h[0] - 0.05, c[1] - h[1] - 0.05, c[2] - h[2] - 0.05), new THREE.Vector3(c[0] + h[0] + 0.05, c[1] + h[1] + 0.05, c[2] + h[2] + 0.05)));
-    return { id: T.name, name: T.name, kind: 'terminal', label: '단말기', term: T, door, group, path, points: pts, radius: 0.75, pick,
+    return { id: T.name, name: T.name, kind: 'terminal', label: T.kind === 'reader' ? '카드 리더' : T.kind === 'keypad' ? '키패드' : '단말기', term: T, door, group, path, points: pts, radius: T.kind ? 0.35 : 0.75, pick,
       dev: { analyzed: false, aimT: 0, offUntil: -1 }, center: () => center, hackOnlySel: true };
   });
 }

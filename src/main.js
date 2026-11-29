@@ -27,6 +27,8 @@ import { MenuCinematic } from './menu/cinematic.js';
 import { Loading } from './ui/loading.js';
 import { StageIntro } from './game/intro.js';
 import { Sound } from './audio/sound.js';
+import { MAT } from './render/mat.js';
+const MAT_INK = MAT.BLACK;   // 화이트보드 숫자 (검은 마커)
 
 // ---------------- 렌더러·장면 ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -40,6 +42,25 @@ const mk = (geo, mat, layer = LAYER.WORLD) => { const m = new THREE.Mesh(withMat
 
 // ---------------- 스테이지(방) ----------------
 let room, staticMesh, devices, doors, elevator, terms = [], stageDef = null;
+let itemMeshes = [], board = null, boardCode = null;   // 3스테이지 (11/29): 집는 물건(카드키) 메시 · 화이트보드 숫자 메시
+/**
+ * 화이트보드 비밀번호 (11/29): 7분절 숫자를 검은 막대 상자로 (모든 메시가 같은 장면 셰이더 — 빛·외곽선·해킹 모드 테두리가 그대로).
+ * 매번 무작위라 방 메시에 굽지 않고 따로 만들어 바꿔 끼움. wb = { x, y, z } 판 앞면 가운데, 숫자는 +z를 봄(판이 남쪽을 보는 북쪽 벽 안쪽 면)
+ */
+const SEG = { a: [0, 1, 1], b: [1, 0.5, 0], c: [1, -0.5, 0], d: [0, -1, 1], e: [-1, -0.5, 0], f: [-1, 0.5, 0], g: [0, 0, 1] };   // [x, y, 가로?] (반폭·반높이 단위)
+const DIGIT = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+function makeBoardDigits(code, wb) {
+  const g = new THREE.Group(), W = 0.13, H = 0.23, T = 0.04, gap = 0.36;
+  [...code].forEach((ch, i) => {
+    const cx = wb.x + (i - 1.5) * gap;
+    for (const sg of DIGIT[+ch]) {
+      const [sx, sy, horiz] = SEG[sg];
+      const m = mk(new THREE.BoxGeometry(horiz ? W * 2 : T, horiz ? T : H, 0.012), MAT_INK);
+      m.position.set(cx + sx * W, wb.y + sy * H, wb.z + 0.03); g.add(m);
+    }
+  });
+  return g;
+}
 /** 상자 경계를 가진 메시 (문 판: 해킹 모드에서 테두리가 그려짐) */
 const mkBox = (b) => new THREE.Mesh(boxGeometry(b), pipe.worldMat);
 /** 방 데이터 → 장면에 메시·장치·문. 이전 방은 장면에서 빼고 지오메트리 해제 (재질은 공유라 그대로) */
@@ -48,6 +69,8 @@ function buildStage(def) {
     scene.remove(staticMesh); staticMesh.geometry.dispose();
     devices.dispose(scene); doors.dispose(scene); elevator.dispose(scene);
     for (const t of terms) { t.path.geometry.dispose(); t.group.traverse(m => m.geometry?.dispose()); }
+    for (const m of itemMeshes) { scene.remove(m); m.geometry.dispose(); }
+    if (board) { scene.remove(board); board.traverse(m => m.geometry?.dispose()); board = null; boardCode = null; }
   }
   stageDef = def;
   room = buildRoom(def);
@@ -57,6 +80,8 @@ function buildStage(def) {
   doors = new Doors(scene, room, mk, mkBox);
   elevator = new Elevator(scene, room, mk);   // 출구 엘리베이터 칸 (없는 방이면 빈 것)
   terms = terminalTargets(room, doors, mk, pipe.ribbonMat);   // 단말기 스캔 대상 + 연결 경로 (장면에는 넣지 않고 해킹 패스에서만 그림)
+  // 집는 물건: 카드키 = 청록 발광 얇은 판 (조작할 수 있는 것 = 청록, 세계 색 규칙) — 주우면 숨김
+  itemMeshes = room.items.map(it => { const m = mk(new THREE.BoxGeometry(0.13, 0.012, 0.085), MAT.CYAN); m.position.copy(it.pos); m.rotation.y = 0.4; m.userData.item = it.id; scene.add(m); return m; });
   for (const t of devices.targets()) { t.sel = false; t.avail = 1; }
 }
 buildStage(MENU_ROOM);
@@ -100,6 +125,13 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Enter') afterClear();
     if (e.code === 'KeyR') retryClear();
     return;
+  }
+  // 키패드 입력 중 (11/29): 숫자·Backspace는 키패드로. E = 닫기, Tab = 닫고 해킹 모드 (아래에서 그대로 처리)
+  if (run.keypad) {
+    const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+    if (dg) { run.keypadKey(dg[1]); return; }
+    if (e.code === 'Backspace') { e.preventDefault(); run.keypadBack(); return; }
+    if (!['KeyE', 'Tab', 'F3'].includes(e.code)) return;
   }
   if (e.code === 'KeyE') run.interact();
   if (e.code === 'Tab') run.toggleHack();
@@ -226,19 +258,27 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
   await nextFrame(); await nextFrame();
   buildStage(def); loading.set(0.35); await nextFrame();
   run.setStage({ room, devices, doors, staticMesh, terms, elevator });
-  pipe.setHackScene(staticMesh, [...devices.targets(), ...terms], doors.meshes().filter(m => m.geometry.attributes.aBMax.array.some(v => v !== 0)));   // 해킹 모드: 레벨·닫힌 문 판 테두리 + 대상 강조
+  zoneScene();   // 해킹 모드 장면 + 감시 범위 지도 (지금 구역의 장치만)
   pipe.setBuildDevices([...devices.cams.map(c => c.g), ...devices.drones.map(d => d.g), ...doors.meshes(), ...elevator.meshes()]);   // 생성 연출에서 '장치'로 다룰 메시 (문 포함)
   pipe.setLights(devices.lights(0));
   resize();
-  loading.set(0.5); await nextFrame();
-  // 감시 범위 지도: 감시 카메라마다 회전 전체 범위를 위에서 본 텍스처로 한 번 만들어 둠 (해킹 모드에서 분석한 카메라만 표시)
-  pipe.buildCoverageMap(staticMesh, devices.spotCams.map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: c.def.range ?? 26 })),
-    { maxY: room.ceiling - 0.05 });   // 천장 높이 아래의 위를 보는 면만 (방마다 천장 높이가 다름)
   loading.set(0.8); await nextFrame();
   if (extra) { extra(); loading.set(0.9); await nextFrame(); }
   while (performance.now() - t0 < minTime * 1000) { loading.set(0.9 + 0.1 * (performance.now() - t0) / (minTime * 1000)); await nextFrame(); }
   loading.set(1); await nextFrame(); await nextFrame();
   loading.hide();
+}
+/**
+ * 해킹 모드 장면(테두리·대상 강조)과 감시 범위 지도를 지금 구역의 장치로 만듦 — 스테이지를 불러올 때, 구역이 바뀔 때(3스테이지 에어 샤워)
+ * 감시 범위 지도: 감시 카메라마다 회전 전체 범위를 위에서 본 텍스처로 한 번 만들어 둠 (해킹 모드에서 분석한 카메라만 표시).
+ *  지도 슬롯 = devices.lights() 순서(지금 구역의 카메라) → 구역마다 5개 이하
+ */
+let sceneZone;
+function zoneScene() {
+  pipe.setHackScene(staticMesh, [...devices.targets(), ...terms], doors.meshes().filter(m => m.geometry.attributes.aBMax.array.some(v => v !== 0)));   // 해킹 모드: 레벨·닫힌 문 판 테두리 + 대상 강조
+  pipe.buildCoverageMap(staticMesh, devices.activeSpotCams().map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: c.def.range ?? 26 })),
+    { maxY: room.ceiling - 0.05 });   // 천장 높이 아래의 위를 보는 면만 (방마다 천장 높이가 다름)
+  sceneZone = run.zone;
 }
 /** 셰이더 미리 준비: 해킹 모드 패스·감시 범위·선·발각 합성 분기를 한 번씩 그려 컴파일 (첫 Tab에서 100 ms 멈춤 방지) */
 function warmShaders() {
@@ -366,9 +406,22 @@ function stepIntro(dt) {
     death: s.death, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: origin, dir, dev: s.dev } });
   if (s.done && s.kind === 'build') run.events.push({ type: 'title' });   // 다 생긴 뒤 큰 제목
 }
+/** 3스테이지 상태를 화면에: 구역이 바뀌면 해킹 장면·감시 범위 지도 다시, 주운 물건 숨김, 비밀번호가 바뀌면 화이트보드 숫자 다시 */
+function syncStageExtras() {
+  if (sceneZone !== run.zone) zoneScene();
+  const built = !intro.active;   // 생성 연출 중에는 숨김 (방이 생기기 전에 떠 있지 않게)
+  for (const m of itemMeshes) m.visible = built && !run.items.has(m.userData.item);
+  if (room.whiteboard && boardCode !== run.password && run.password) {
+    if (board) { scene.remove(board); board.traverse(m => m.geometry?.dispose()); }
+    board = makeBoardDigits(run.password, room.whiteboard); scene.add(board); boardCode = run.password;
+  }
+  if (board) board.visible = built;
+}
 function step(dt) {
+  syncStageExtras();
   if (intro.active) { stepIntro(dt); return; }
   lastLights = run.update(dt, fpCam);
+  syncStageExtras();
   robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null, { v: run.hack.capacity, max: run.hack.max });
   // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
   const P = CONFIG.player, wantFov = run.mode === 'hack' && run.target ? P.zoomFov : P.fov;
@@ -378,6 +431,15 @@ function step(dt) {
     fpCam.updateProjectionMatrix();
   }
   player.lookScale = Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(P.fov) / 2);
+  // 시점 보기 (해킹, 11/29): 그 감시 카메라의 눈으로 그림 — 감시 카메라 화면 효과(흑백 + 빨강 유지·주사선). 자기 빛은 화면에서만 끔
+  //  (원뿔을 꼭짓점에서 보면 화면 가운데 평평한 빨간 원으로만 보임 — 메뉴 연출 컷 2와 같은 처리, 판정은 그대로 켜져 있음)
+  if (run.viewing) {
+    const c = run.viewing.cam, own = lastLights.findIndex(l => l.src === c);
+    if (c.view.fov !== 50) { c.view.fov = 50; c.view.updateProjectionMatrix(); }   // 조금 확대 (화이트보드 글자를 읽을 수 있게)
+    pipe.setLights(lastLights.map((l, i) => (i === own ? { ...l, intensity: 0 } : l)));
+    draw(c.view, { covMask: null, cctv: true, hatchOwn: own, alarm: 0, timeScale: clock.scale, hack: 0, burst: run.burst, wave: 0, origin: c.def.pos, death: null, noTargets: true });
+    return;
+  }
   pipe.setLights(lastLights);
   // 해킹 모드: 분석한 장치의 감시 범위·원뿔 윤곽선
   const cov = run.hackMix > 0 ? run.coverageInfo(lastLights) : null;

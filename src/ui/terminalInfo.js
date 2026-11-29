@@ -41,17 +41,23 @@ export class TerminalInfo {
     setHidden(this.tp, !aim);
     if (!aim) return;
     const T = aim.term, door = run.doors.byId[T.opens];
-    v.copy(T.pos).addScaledVector(T.face, -0.03); v.y = 1.22;   // 단말기 화면 중심
+    v.copy(T.pos).addScaledVector(T.face, T.kind === 'pickup' ? 0 : T.kind ? -0.14 : -0.03); v.y = T.aimY ?? 1.22;   // 단말기 화면(벽 패널·물건) 중심
     const dist = cam.position.distanceTo(v), s = toScreen(v, cam);
     if (!s.front) return;
     const k = (innerHeight / 2) / (dist * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
-    const bw = Math.max(44, 0.62 * k), bh = Math.max(30, 0.42 * k);
+    const [ww, wh] = T.kind === 'pickup' ? [0.22, 0.14] : T.kind ? [0.3, 0.38] : [0.62, 0.42];   // 괄호 크기 = 실제 크기
+    const bw = Math.max(36, ww * k), bh = Math.max(26, wh * k);
     Object.assign(this.tpBox.style, { left: px(s.x - bw / 2), top: px(s.y - bh / 2), width: px(bw), height: px(bh) });
     Object.assign(this.tpLabel.style, { left: px(s.x), top: px(s.y - bh / 2 - 14) });
     const open = door && run.doors.isOpen(door.id), name = door?.name ?? '연결 없음', vb = door?.verb ?? { act: '', done: '' };
-    const html = open ? `${esc(name)} · ${vb.done}<small>단말기 ${esc(T.short)}</small>`
-      : aim.near ? `<b>[E]</b>${esc(name)} ${vb.act}<small>단말기 ${esc(T.short)}</small>`
-      : `${esc(name)} ${vb.act}<small>단말기 ${esc(T.short)} · 가까이 가서 [E]</small>`;
+    // 종류별 꼬리표 (11/29): 물건 줍기 / 카드 리더(물건이 없으면 '필요') / 키패드(비밀번호 입력) / 단말기
+    const kindName = T.kind === 'reader' ? '카드 리더' : T.kind === 'keypad' ? '키패드' : '단말기';
+    const need = T.kind === 'reader' && !open && !run.items.has(T.item) ? ` · ${esc(run.itemName(T.item))} 필요` : '';
+    const act = T.kind === 'keypad' ? `비밀번호 입력 → ${esc(name)} ${vb.act}` : `${esc(name)} ${vb.act}`;
+    const html = T.kind === 'pickup' ? (aim.near ? `<b>[E]</b>${esc(T.short)} 줍기` : `${esc(T.short)}<small>가까이 가서 [E]</small>`)
+      : open ? `${esc(name)} · ${vb.done}<small>${kindName} ${esc(T.short)}</small>`
+      : aim.near ? `<b>[E]</b>${act}<small>${kindName} ${esc(T.short)}${need}</small>`
+      : `${act}<small>${kindName} ${esc(T.short)}${need} · 가까이 가서 [E]</small>`;
     setHTML(this.tpLabel, html);
     this.tp.classList.toggle('done', !!open);
     this.tp.classList.toggle('far', !open && !aim.near);

@@ -61,6 +61,9 @@ export function buildRoom(def) {
     doors: def.doors.map(d => ({ ...d, gateBox: toBox(d.gate) })),
     elevator: def.elevator ?? null,           // 출구 엘리베이터 칸 (level/elevator.js)
     terminals: def.terminals.map(t => ({ ...t, pos: V(t.pos), face: V(t.face ?? [0, 0, 1]) })),
+    items: (def.items ?? []).map(it => ({ ...it, pos: V(it.pos) })),   // 집을 수 있는 물건 (3스테이지 카드키 — main.js가 메시, 주우면 숨김)
+    zones: def.zones ? { ...def.zones, airlock: def.zones.airlock && { ...def.zones.airlock, box: toBox(def.zones.airlock.box) } } : null,   // 구역·전실 (game/test.js)
+    whiteboard: def.whiteboard ?? null,       // 비밀번호 화이트보드 { x, y, z } — 숫자는 main.js가 그림(매번 무작위)
     exit: { door: def.exit.door, box: toBox(def.exit.box) },
     start: { ...def.start, yaw: THREE.MathUtils.degToRad(def.start.yaw), pitch: THREE.MathUtils.degToRad(def.start.pitch) },
     cameras: def.cameras.map(c => ({ ...c, pos: V(c.pos), aim: V(c.aim), sweep: THREE.MathUtils.degToRad(c.sweep || 0) })),

@@ -303,3 +303,16 @@ body.inmenu #fade, body.nohud #fade { display: none !important; }
 #over button.sub:hover, #over button.sub:focus-visible { background: rgba(127,127,127,.18); outline: 2px solid currentColor; }
 body:not(.dead) #over.clear { color: var(--ink); } body:not(.dead) #over.clear .dim { color: #666; }
 body:not(.dead) #over.clear.dark { color: #eee; } body:not(.dead) #over.clear.dark .dim { color: #aaa; }   /* 엘리베이터: 어두운 막 위 */
+
+/* ---- 3스테이지 (11/29): 키패드 입력 창 · 시점 보기 화면 · 소지품 ---- */
+#keypad { left: 50%; top: 58%; transform: translateX(-50%); background: rgba(14,3,2,.86); color: #f3e6e2; padding: 14px 22px 12px; border-left: 2px solid #19d3e6; text-align: center; min-width: 300px; }
+#keypad .kt { font-size: 14px; letter-spacing: .12em; color: #9fe9f2; margin-bottom: 10px; }
+#keypad .kd { display: flex; gap: 10px; justify-content: center; margin-bottom: 10px; }
+#keypad .kd i { font-style: normal; width: 38px; height: 48px; line-height: 48px; font-family: var(--mono); font-size: 30px; border-bottom: 2px solid #19d3e6; color: #fff; }
+#keypad .kh { font-size: 12px; color: #c9b7b2; letter-spacing: .04em; }
+/* 시점 보기: 해킹 모드 정보 층 대신 감시 카메라 화면 표시. 게이지·타이머는 플레이어 시점으로 투영한 것이라 감시 카메라 화면에서는 어긋남 */
+body.cam .hack-only, body.cam #reticle, body.cam #tprompt, body.cam #tdoor, body.cam #gauges, body.cam #htimers { display: none !important; }
+body.cam #msg { top: auto; bottom: 64px; }   /* 시점 보기: 안내 문장이 화면 가운데 위(화이트보드 자리)를 가리지 않게 아래로 */
+#camHint .warn { color: #ff3b3b; font-weight: 700; }
+body.kp #tprompt, body.kp #tdoor { display: none !important; }   /* 키패드 입력 중: 단말기 안내 대신 입력 창 */
+#hGoal .inv { display: block; font-style: normal; font-size: 12px; color: #9fe9f2; margin-top: 4px; letter-spacing: .06em; }

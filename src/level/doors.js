@@ -36,6 +36,8 @@ export class Doors {
     d.opening = true; d.closing = false; if (d.kind === 'laser') d.t = 1;
     this.pose(d); return true;
   }
+  /** 바로 다 열린 상태로 (체크포인트에서 다시 할 때, 11/29) */
+  setOpen(id) { const d = this.byId[id]; if (d) { d.opening = true; d.closing = false; d.t = 1; this.pose(d); } }
   /** 문 닫기 (엘리베이터: 칸에 들어선 뒤) */
   close(id) { const d = this.byId[id]; if (d) { d.closing = true; d.opening = false; } }
   isOpen(id) { const d = this.byId[id]; return !!d && d.t >= PASSABLE; }
