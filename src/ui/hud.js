@@ -57,14 +57,16 @@ export class Hud {
       if (ev.type === 'pickup') this.big('exit', { t: `${ev.name} 획득`, s: '' }, 1.6);
       if (ev.type === 'over') {
         // 게임 오버: 큰 '발각' 아래 재시작 버튼. 버튼을 누를 수 있게 마우스 잠금을 풂
-        setHTML(e.over, `<button type="button" data-act="restart">재시작</button><br><span class="dim">Enter / Space / R</span>`);
+        // 이 스테이지에서 해킹 모드를 한 번도 안 켰으면 키 안내 한 줄 (연구원 대사 D5 '막히면 해킹 모드를 써'와 같은 조건 — 키는 자막이 아니라 화면 안내로)
+        setHTML(e.over, `<button type="button" data-act="restart">재시작</button><br><span class="dim">Enter / Space / R</span>${run.hackUsedOnce ? '' : '<div class="khint"><b>[Tab]</b>&nbsp; 해킹 모드</div>'}`);
         e.over.classList.remove('clear');
         setHidden(e.over, false);
         document.exitPointerLock?.();
       }
       if (ev.type === 'clear') {
         this.clearDark = !!ev.dark;   // 엘리베이터: 어두워진 화면 위에 밝은 글자
-        const an = run.devices.allTargets().filter(t => t.dev.analyzed).length, all = run.devices.allTargets().length;
+        const real = run.devices.allTargets().filter(t => !t.dev.def.tutOnly);   // 튜토리얼 시범 카메라는 세지 않음
+        const an = real.filter(t => t.dev.analyzed).length, all = real.length;
         this.big('clear', { k: room.id, t: '시험 통과',
           s: `발각 <span class="m">${run.detections}</span> · 분석 <span class="m">${an}/${all}</span> · <span class="m">${mmss(run.clearTime)}</span>`,
           h: '' });
@@ -103,14 +105,15 @@ export class Hud {
     setText(e.hRoom, `${room.id} · ${room.title}`);
     // 목표: 다음에 쓸 단말기 → 그 단말기가 여는 문 (다 열었으면 출구로)
     const nt = run.nextTerminal(), nd = nt && run.doors.byId[nt.opens];
-    const goal = !nt ? '출구로 나가기' : nt.kind === 'pickup' ? `${esc(nt.name)} 줍기`
+    const goal = run.tut ? '시뮬레이션 준비 중 — 연구원 안내를 듣기' : !nt ? '출구로 나가기' : nt.kind === 'pickup' ? `${esc(nt.name)} 줍기`
       : nt.kind === 'keypad' ? `${esc(nt.name)} 비밀번호 → ${esc(nd.name)} ${nd.verb.act}` : `${esc(nt.name)} → ${esc(nd.name)} ${nd.verb.act}`;
     setHTML(e.hGoal, `<span>목표</span>${goal}${run.items.size ? `<em class="inv">소지: ${[...run.items].map(i => esc(run.itemName(i))).join(', ')}</em>` : ''}`);
     setHTML(e.hAn, `분석한 장치<em>${an} / ${all}</em>${Array.from({ length: all }, (_, i) => `<i class="${i < an ? 'on' : ''}"></i>`).join('')}`);
     setHTML(e.hdet, `발각<em>${run.detections}</em>회`);
     setText(e.capNum, `${Math.floor(H.capacity)} / ${H.max}`);
     setText(e.capRate, room.hacks?.length === 0 ? '이 시험실은 해킹 차단 — 보기·분석만' : H.capacity < H.max ? `+${H.regen ?? 0.5}/s` : '');
-    e.capCells.classList.toggle('blocked', room.hacks?.length === 0);   // 해킹 차단 시험실: 용량 칸을 흐리게
+    e.capCells.classList.toggle('blocked', room.hacks?.length === 0);
+    document.body.classList.toggle('nohack', room.hacks?.length === 0);   // 해킹 차단 시험실(1스테이지): 해킹 창·처리 용량 칸을 아예 숨김 (11/29 본인 요청 — 전에는 흐리게 + '차단' 문구)
     if (e.capCells._n !== H.max) { e.capCells._n = H.max; e.capCells.innerHTML = '<i><b></b></i>'.repeat(H.max); }
     const cellKey = H.capacity.toFixed(2);
     if (e.capCells._k !== cellKey) {
@@ -136,7 +139,8 @@ export class Hud {
     // 단말기 정보: 바라본 단말기의 괄호·꼬리표 + 연결된 문 틀 / 해킹 모드의 단말기·문 꼬리표 (ui/terminalInfo.js)
     this.term.update(run, cam, { hack, dead });
     // 첫 시험실: 해킹 모드를 한 번 켤 때까지 [Tab] 안내
-    setHidden(e.tabHint, !(room.tabHint && run.started && !run.hackUsedOnce && run.mode === 'fp'));
+    //  빈 공간 튜토리얼에서는 연구원이 '해킹 모드로 전환해 봐'(V5)라고 할 때부터 (dialogue/director.js)
+    setHidden(e.tabHint, !(room.tabHint && run.started && !run.hackUsedOnce && run.mode === 'fp' && (!run.tut || run.tut.tabShown)));
 
     e.reticle.classList.toggle('on', !!(hack && run.target));
     this.panel.update(run, cam);   // 해킹 모드: 대상 틀·정보 창

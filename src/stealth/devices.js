@@ -90,6 +90,7 @@ export class Devices {
       } else if (c.def.sweep) c.dir.copy(c.baseDir).applyAxisAngle(UP, this.sweepAngle(c, worldTime));
       c.g.lookAt(tmp.copy(c.def.pos).add(c.dir));
       c.lens.visible = this.isOn(c, worldTime);
+      if (c.def.tutOnly) c.g.visible = this.zone === c.def.zone && !!this.tutCam;   // 튜토리얼 시범 카메라: 튜토리얼 중 나타난 뒤에만 (main.js가 tutCam)
       c.view.position.copy(c.def.pos).addScaledVector(c.dir, 0.3);
       c.view.lookAt(tmp.copy(c.view.position).add(c.dir));
     }

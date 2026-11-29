@@ -36,6 +36,8 @@ import keyUrl from './sfx/keypad_key.ogg';
 import okUrl from './sfx/keypad_ok.ogg';
 import airUrl from './sfx/air_shower_loop.ogg';
 import { ELEV } from '../game/test.js';
+// 연구원 대사 음성 (11/29, 설계 기록 193번): 오픈소스 TTS(Kokoro-82M, Apache-2.0)로 미리 만든 영어 음성 36개 — tools/voice/make_voice.py
+const VOICE_URLS = import.meta.glob('./voice/*.ogg', { eager: true, import: 'default' });
 
 // 원본 크기(RMS)가 서로 달라서 gain으로 맞춤: 대부분 −18 ~ −24 dB, detected_hacked_loop만 −7 dB(훨씬 큼)
 export const SOUNDS = {
@@ -76,6 +78,7 @@ export class Sound {
     this.counts = {};          // 소리 이름별 재생 횟수 (자동 시험용)
     this.stepAcc = 0; this.idle = 0; this.lastPos = null; this.wasAir = false;
     this.gauge = null; this.hacked = null; this.scan = null; this.rise = null; this.buildH = null;
+    this.voices = {};          // 대사 음성 { id: AudioBuffer } (파일 이름 = ID 소문자)
     this.ready = this.load();
     const unlock = () => this.unlock();
     addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true);
@@ -86,6 +89,11 @@ export class Sound {
     await Promise.all(Object.entries(SOUNDS).map(async ([k, d]) => {
       try { this.buf[k] = await off.decodeAudioData(await (await fetch(d.url)).arrayBuffer()); }
       catch (e) { console.warn(`소리 불러오기 실패: ${k}`, e); }
+    }));
+    await Promise.all(Object.entries(VOICE_URLS).map(async ([path, url]) => {
+      const id = path.split('/').pop().replace(/\.ogg$/, '');
+      try { this.voices[id] = await off.decodeAudioData(await (await fetch(url)).arrayBuffer()); }
+      catch (e) { console.warn(`음성 불러오기 실패: ${id}`, e); }
     }));
   }
   /** 첫 사용자 동작에서 오디오 컨텍스트 만들기 (자동 재생 정책) */
@@ -98,6 +106,7 @@ export class Sound {
       this.bus.ui.connect(this.master);
       this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; this.lp.Q.value = 0.5;
       this.bus.world.connect(this.lp); this.lp.connect(this.master);
+      this.makeRadio();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
@@ -123,6 +132,73 @@ export class Sound {
     src.onended = () => { src.disconnect(); g.disconnect(); };
     this.counts[name] = (this.counts[name] ?? 0) + 1;
     return { src, g };
+  }
+  /**
+   * 무전 채널 (11/29 대사): 음성 → 대역 제한(고역 통과 320 Hz · 저역 통과 3.4 kHz, 전화·무전기 대역) → 약한 포화(waveshaper) → 스피커.
+   *  말하는 동안만 옅은 잡음(대역 잡음, 반복 버퍼)과 시작·끝 짧은 '삑'(사인파 합성). 무전 느낌은 파일에 굽지 않고 여기서 — 원본 음성은 깨끗하게.
+   *  말하는 동안 다른 소리(ui·world)를 0.7배로 낮춤(ducking) — 대사가 묻히지 않게
+   */
+  makeRadio() {
+    const c = this.ctx;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 320; hp.Q.value = 0.7;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.7;
+    const sh = c.createWaveShaper(), n = 1024, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = Math.tanh(1.8 * x) / Math.tanh(1.8); }   // 부드러운 포화 (작은 소리는 거의 그대로)
+    sh.curve = curve;
+    this.voiceIn = c.createGain(); this.voiceIn.gain.value = 0.95;
+    this.voiceIn.connect(hp); hp.connect(lp); lp.connect(sh); sh.connect(this.master);
+    // 잡음: 2초 흰 잡음 버퍼를 반복 → 대역 통과(1.8 kHz) → 크기 0(말할 때만 올림)
+    const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0);
+    let s = 12345; for (let i = 0; i < d.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
+    const ns = c.createBufferSource(); ns.buffer = nb; ns.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1800; nf.Q.value = 0.6;
+    this.noiseG = c.createGain(); this.noiseG.gain.value = 0;
+    ns.connect(nf); nf.connect(this.noiseG); this.noiseG.connect(this.master); ns.start();
+  }
+  /** 무전 시작·끝 '삑' (합성 사인파, 50 ms) */
+  radioBeep(freq, when) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = freq; o.connect(g); g.connect(this.voiceIn);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.05, when + 0.005); g.gain.setValueAtTime(0.05, when + 0.045); g.gain.linearRampToValueAtTime(0, when + 0.055);
+    o.start(when); o.stop(when + 0.07); o.onended = () => { o.disconnect(); g.disconnect(); };
+    return o;
+  }
+  /** 음성 길이(초) — 파일이 없거나 아직 해독 전이면 0 */
+  voiceDur(id) { return this.voices[id.toLowerCase()]?.duration ?? 0; }
+  /**
+   * 대사 한 줄 재생: 삑 → 음성(0.08초 뒤) → 끝에 낮은 삑. 반환 = 손잡이 { stop, pause, resume } 또는 null(소리 꺼짐·준비 안 됨)
+   *  일시 정지(11/29 본인 요청: 멈췄다가 멈춘 곳부터 다시): pause = 지금까지 들려준 위치(오디오 시계 − 시작 시각)를 기억하고 소스를 멈춤,
+   *  resume = 같은 버퍼로 새 소스를 만들어 그 위치부터 (AudioBufferSourceNode는 한 번만 start할 수 있어 새로 만듦). 끝 삑도 다시 예약
+   */
+  voice(id) {
+    const b = this.voices[id.toLowerCase()];
+    if (!this.on || !b) return null;
+    const c = this.ctx, self = this;
+    const h = { pos: 0, src: null, endBeep: null, t0: 0, done: false };
+    const quiet = (n) => {   // 잡음 끄고 다른 소리 원래 크기로
+      self.noiseG.gain.cancelScheduledValues(n); self.noiseG.gain.setTargetAtTime(0, n, 0.03);
+      for (const k of ['ui', 'world']) { const g = self.bus[k].gain; g.cancelScheduledValues(n); g.setTargetAtTime(1, n, 0.1); }
+    };
+    const play = (offset, beep) => {
+      const t = c.currentTime, when = t + (beep ? 0.08 : 0.02), src = c.createBufferSource();
+      src.buffer = b; src.connect(self.voiceIn);
+      if (beep) self.radioBeep(1350, t);
+      src.start(when, offset);
+      const end = when + (b.duration - offset);
+      h.src = src; h.t0 = when - offset;
+      h.endBeep = self.radioBeep(900, end + 0.04);
+      self.noiseG.gain.cancelScheduledValues(t); self.noiseG.gain.setTargetAtTime(0.012, t, 0.03); self.noiseG.gain.setTargetAtTime(0, end + 0.08, 0.05);
+      for (const k of ['ui', 'world']) { const g = self.bus[k].gain; g.cancelScheduledValues(t); g.setTargetAtTime(0.7, t, 0.08); g.setTargetAtTime(1, end + 0.1, 0.2); }
+      src.onended = () => src.disconnect();
+    };
+    const halt = () => { const n = c.currentTime; try { h.src?.stop(n + 0.02); } catch { /* 이미 끝남 */ } try { h.endBeep?.stop(); } catch { /* 이미 끝남 */ } h.src = null; quiet(n); };
+    play(0, true);
+    this.counts.voice = (this.counts.voice ?? 0) + 1;
+    return {
+      stop: () => { h.done = true; halt(); },
+      pause: () => { if (h.done || !h.src) return; h.pos = Math.max(0, c.currentTime - h.t0); halt(); },
+      resume: () => { if (h.done || h.src || h.pos >= b.duration - 0.02) return; play(h.pos, false); },
+    };
   }
   /** 해킹 모드 전환: hack_mode_switch 0.5초 조각. 켤 때 1.3 → 0.55배(세상이 느려짐), 끌 때 0.55 → 1.3배 */
   hackSwitch(on) {

@@ -185,7 +185,7 @@ body.hack .gauge .gb i { background: #ff6a3d; }
 @media (prefers-reduced-motion: reduce) { .gauge.hot .gb i { animation: none; } }
 
 /* 발각 연출 중: 조준점·해킹 UI 숨김, 쓰러지기 시작하면 HUD 전부 숨김 (알림 글자만) */
-body.dead #xhair, body.dead #tprompt, body.dead #tdoor, body.dead #tabHint, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
+body.dead #keyHint, body.dead #skipHint, body.dead #xhair, body.dead #tprompt, body.dead #tdoor, body.dead #tabHint, body.dead #reticle, body.dead #tbox, body.dead #tinfo, body.dead #thacks, body.dead #tline, body.dead #tline2 { display: none !important; }
 body.dead-late .ov:not(#msg) { display: none !important; }
 /* 큰 글자 사건 (11/27 시안 ①④⑤⑦): 검정 = 중립 정보, 빨강은 감시·위험에만 쓰므로 '발각'도 검정 글자(배경이 이미 빨갛게 물듦) */
 #big { position: fixed; inset: 0; pointer-events: none; text-align: center; color: var(--ink); z-index: 4; }
@@ -319,3 +319,29 @@ body.cam #msg { top: auto; bottom: 64px; }   /* 시점 보기: 안내 문장이 
 #camHint .warn { color: #ff3b3b; font-weight: 700; }
 body.kp #tprompt, body.kp #tdoor { display: none !important; }   /* 키패드 입력 중: 단말기 안내 대신 입력 창 */
 #hGoal .inv { display: block; font-style: normal; font-size: 12px; color: #9fe9f2; margin-top: 4px; letter-spacing: .06em; }
+
+/* 연구원 무전 (11/29, dialogue/radio.js): 화면 아래 가운데 — 흰 방·어두운 해킹 화면 둘 다에서 읽히게 어두운 반투명 상자. 빨강(위험)·주황(해킹)·청록(조작)과 겹치지 않게 무채색 */
+#radio { position: fixed; left: 50%; bottom: 132px; transform: translateX(-50%) translateY(6px); max-width: min(780px, 88vw); pointer-events: none; z-index: 6;
+  display: flex; align-items: baseline; gap: 14px; padding: 10px 18px 11px; background: rgba(12, 13, 15, .78); color: #f2f2f2; font-size: 18px; line-height: 1.45;
+  border-left: 2px solid #d9d9d9; opacity: 0; transition: opacity .18s, transform .18s; }
+#radio.on { opacity: 1; transform: translateX(-50%); }
+#radio .who { flex: none; font-family: var(--mono); font-size: 12px; letter-spacing: .18em; color: #a8adb3; }
+#radio.b { border-left-color: #8f969d; } #radio.b .who { color: #8f969d; }
+#radio .txt { word-break: keep-all; }
+body.inmenu #radio { display: none; }
+body.hack #radio { bottom: 96px; }   /* 해킹 모드: [Tab] 안내가 없으니 조금 아래로 (가운데 대상 정보·해킹 창과 떨어지게) */
+@media (prefers-reduced-motion: reduce) { #radio { transition: none; } }
+/* 키 안내: [Tab] 안내(#tabHint)와 같은 모양 */
+.khint { white-space: nowrap; font-size: 15px; letter-spacing: .1em; color: #f3e6e2; background: rgba(14,3,2,.78); padding: 8px 16px; border-left: 2px solid #ff6a3d; }
+.khint b { font-weight: 400; font-family: var(--mono); color: #ff6a3d; }
+#keyHint { left: 50%; bottom: 48px; transform: translateX(-50%); }
+#keyHint.up { bottom: 92px; }
+#over .khint { display: inline-block; margin-top: 14px; }
+#skipHint { right: 24px; top: 20px; font-size: 13px; letter-spacing: .12em; color: #3a3a3a; }
+#skipHint b { font-weight: 400; font-family: var(--mono); }
+body.hack #skipHint { color: #b9a9a5; }
+/* V5b('뭘 망설여?')와 함께 [Tab] 안내가 한 번 깜빡임 — 2번, 1.2초 (초당 3번 미만·작은 면적), 광과민성 보호면 없음 */
+#tabHint.blink { animation: tabBlink .6s ease-in-out 2; }
+@keyframes tabBlink { 50% { background: rgba(255, 106, 61, .55); } }
+body.safe #tabHint.blink { animation: none; }
+body.nohack #cap, body.nohack #thacks, body.nohack #tline2 { display: none !important; }   /* 1스테이지: 해킹 창·처리 용량 없음 */

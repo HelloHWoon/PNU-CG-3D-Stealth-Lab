@@ -28,6 +28,8 @@ import { MenuCinematic } from './menu/cinematic.js';
 import { Loading } from './ui/loading.js';
 import { StageIntro } from './game/intro.js';
 import { Sound } from './audio/sound.js';
+import { Radio } from './dialogue/radio.js';
+import { Director } from './dialogue/director.js';
 import { MAT } from './render/mat.js';
 const MAT_INK = MAT.BLACK;   // 화이트보드 숫자 (검은 마커)
 
@@ -103,6 +105,9 @@ const hackLines = new HackLines(); pipe.hackLines = hackLines;   // 해킹 모�
 const hud = new Hud();
 const sound = new Sound();   // 효과음 (11/27): 규칙의 소리 신호(run.sfx)·노출 게이지·걸음을 소리로
 const loading = new Loading();
+// 연구원 대사 (11/29, 설계 기록 193번): 무전 자막·음성(radio) + 언제 무슨 대사인지(director). 빈 공간 튜토리얼이 끝나면 맵 생성 연출
+const radio = new Radio(sound);
+const director = new Director(radio, { onTutEnd: endTutorial });
 // 메뉴 연출용 카메라: 손 장치(HAND)·로봇 몸(BODY) 레이어를 켜지 않음
 const menuCam = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
 const cine = new MenuCinematic(menuCam);
@@ -119,6 +124,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
+  if (run.tut && e.code === 'Space') { director.skipTut(run); return; }   // 빈 공간 튜토리얼 건너뛰기 (시작 0.5초 뒤부터)
   // 연출 중에는 모든 게임 키 무시 — 건너뛰기 없음 (11/28 본인 요청: 이동·앉기·점프 등 아무 키나 누르면 연출이 건너뛰어지던 것)
   //  (전에는 생성·재시작 연출, 발각 연출이 0.5초 뒤부터, 엘리베이터 연출은 바로 아무 키로 건너뛰기였음: intro.skip / run.skipDeath / run.skipElevator는 남겨 둠)
   if (intro.active) return;               // 시작·재시작 생성 연출
@@ -188,14 +194,16 @@ const save = () => { savedDet = run.detections; if (!run.lab && run.started) sav
  * 스테이지 시작 (새 게임·이어하기·실험실·다음 시험실): 마우스 잠금을 먼저 요청(버튼 클릭 = 사용자 동작이 있을 때만 허용됨)
  * → 로딩 화면 → 스테이지 → 시작. saved = 이어받을 진행({ detections }), lab = 실험실에서 연 방
  */
-async function playStage(def, { saved = null, lab = false } = {}) {
+async function playStage(def, { saved = null, lab = false, tutorial = false } = {}) {
   if (screen === 'loading') return;
   player.lock(); menu.close(); paused = false;
+  director.resetStage();
   await loadStage(def);
   run.lab = lab;
   run.after = lab ? '실험실로' : nextStage(def) ? '다음 시험실' : '메인 화면으로';   // 통과 화면의 [Enter] 안내
   run.start(saved); save();
-  beginBuildIntro();
+  if (tutorial && room.tutorial) startTutorial();   // 새 게임 1스테이지: 빈 공간 튜토리얼부터 (끝나면 endTutorial → 맵 생성)
+  else beginBuildIntro();
   robot.body.visible = true;
   document.body.classList.remove('inmenu');
   screen = 'game';
@@ -219,7 +227,7 @@ function continueGame() {
 const DEV_STAGES = import.meta.env.DEV ? CAMPAIGN : [];
 const menu = new Menu({
   settings, labs: [...LAB, ...DEV_STAGES],
-  onNew: () => playStage(CAMPAIGN[0]),
+  onNew: () => playStage(CAMPAIGN[0], { tutorial: true }),
   onContinue: continueGame,
   onLab: (def) => playStage(def, { lab: isLab(def) }),   // 개발 모드로 고른 캠페인 스테이지는 캠페인처럼(통과하면 다음 스테이지)
   onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
@@ -263,7 +271,7 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
   buildStage(def); loading.set(0.35); await nextFrame();
   run.setStage({ room, devices, doors, staticMesh, terms, elevator });
   zoneScene();   // 해킹 모드 장면 + 감시 범위 지도 (지금 구역의 장치만)
-  pipe.setBuildDevices([...devices.cams.map(c => c.g), ...devices.drones.map(d => d.g), ...doors.meshes(), ...elevator.meshes()]);   // 생성 연출에서 '장치'로 다룰 메시 (문 포함)
+  pipe.setBuildDevices([...devices.cams.filter(c => !c.def.tutOnly).map(c => c.g), ...devices.drones.map(d => d.g), ...doors.meshes(), ...elevator.meshes()]);   // 생성 연출에서 '장치'로 다룰 메시 (문 포함)
   pipe.setLights(devices.lights(0));
   resize();
   loading.set(0.8); await nextFrame();
@@ -305,6 +313,7 @@ function openPause(note = '') {
 }
 async function enterMainMenu({ warm = false } = {}) {
   document.exitPointerLock?.();   // 11/27 버그: 통과 화면 → Enter → 메인 화면에서 마우스가 잠긴 채로 남아 커서가 안 보였음
+  director.resetStage();
   await loadStage(MENU_ROOM, { minTime: warm ? 1.2 : 0.9, extra: warm ? warmShaders : null });
   run.started = false; run.lab = false; run.reset(true);
   document.body.classList.remove('hack', 'dead', 'dead-late');   // 게임 중(해킹 모드 등)에 나왔을 때 남은 화면 상태 정리
@@ -338,6 +347,9 @@ function frame(now) {
     redrawT -= dt;
   }
   sound.update(dt, run, player, screen === 'game' && !paused && !intro.active, screen === 'game' && !paused ? intro : null);
+  // 대사 음성: 일시 정지면 멈춘 곳에서 멈추고, 풀리면 그 자리부터 (메인 화면으로 나가면 director.resetStage가 끊음)
+  if (screen === 'game' && paused) radio.pause(); else radio.resume();
+  if (screen === 'game') director.update(dt, run, { playing: !paused, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef) });
   document.body.classList.toggle('intro', intro.active && screen === 'game');
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
@@ -365,6 +377,23 @@ function spanAlong(p, d) {
 }
 const buildDir = new THREE.Vector2(0, -1), buildO = new THREE.Vector3();
 const vanishDir = new THREE.Vector2(0, -1);
+/** 빈 공간 튜토리얼 시작 (새 게임 1스테이지): 구역 'tut'(시범 카메라 CAM-0만) — 해킹 장면·감시 범위 지도는 syncStageExtras가 구역을 보고 다시 만듦 */
+function startTutorial() {
+  director.startTut(run);
+  run.setZone('tut', false);
+  devices.update(clock.world, 0);
+}
+/** 튜토리얼 끝(V9 다음 또는 [Space]): 해킹 모드를 끄고, 맵 구역으로, 세상 시간·장치를 처음 상태로 → 맵 생성 연출 (시점은 그대로 — 보던 방향으로 생성) */
+function endTutorial() {
+  if (run.mode === 'hack') { run.mode = 'fp'; run.cue('hackOff'); }
+  run.hackMix = 0; run.burst = 0; run.target = null; run.tut = null; player.jumpQueued = false;   // 건너뛰기 Space가 점프로 남지 않게
+  run.setZone(room.zones?.start ?? null, false);
+  clock.reset(); clock.real = 0; devices.reset(); run.hack.reset();
+  for (const t of devices.allTargets()) { t.dev.analyzed = false; t.dev.aimT = 0; }
+  devices.tutCam = false; devices.update(clock.world, 0);
+  syncStageExtras();
+  beginBuildIntro();
+}
 function beginBuildIntro() {
   devices.update(clock.world, 0);
   hackLines.update([], { cones: [], paths: [] }, []);   // 메뉴 연출에서 남은 감시 범위 선 지우기
@@ -393,6 +422,7 @@ function beginRestartIntro(fromDeath, resetRules) {
 /** 생성 연출 한 프레임: 규칙·세상 시간은 멈춤. 감시 빛은 장치가 다 생긴 뒤에 켜짐 */
 function stepIntro(dt) {
   const s = intro.update(dt);
+  for (const c of devices.cams) if (c.def.tutOnly) c.g.visible = false;   // 튜토리얼 시범 카메라는 생성·재시작 연출에 안 나옴 (튜토리얼 중 재시작해도 바로 숨김)
   robot.update(player, clock.real, null, { v: run.hack.capacity, max: run.hack.max });
   robot.hand.visible = s.hand;
   if (Math.abs(fpCam.fov - CONFIG.player.fov) > 0.01) { fpCam.fov = CONFIG.player.fov; fpCam.updateProjectionMatrix(); }
@@ -408,7 +438,7 @@ function stepIntro(dt) {
   lastLights = L; pipe.setLights(L);
   draw(fpCam, { covMask: null, cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: s.hack, burst: s.burst, wave: s.wave, origin: player.pos,
     death: s.death, noTargets: true, smoothHack: true, glitch: s.glitch, build: s.done ? null : { r: s.r, o: origin, dir, dev: s.dev } });
-  if (s.done && s.kind === 'build') run.events.push({ type: 'title' });   // 다 생긴 뒤 큰 제목
+  if (s.done && s.kind === 'build') { run.events.push({ type: 'title' }); run.talk('title'); }   // 다 생긴 뒤 큰 제목 (+ 스테이지 첫 대사)
 }
 /** 3스테이지 상태를 화면에: 구역이 바뀌면 해킹 장면·감시 범위 지도 다시, 주운 물건 숨김, 비밀번호가 바뀌면 화이트보드 숫자 다시 */
 function syncStageExtras() {
@@ -424,7 +454,9 @@ function syncStageExtras() {
 function step(dt) {
   syncStageExtras();
   if (intro.active) { stepIntro(dt); return; }
+  devices.tutCam = !!run.tut?.camOn;   // 튜토리얼 시범 카메라가 나타났는가 (devices.update가 몸체를 보임)
   lastLights = run.update(dt, fpCam);
+  if (run.tut) lastLights = lastLights.map(l => (l.src.def.tutOnly ? (run.tut.camK > 0 ? { ...l, intensity: l.intensity * run.tut.camK } : { ...l, on: false }) : l));   // 나타나며 빛도 서서히
   syncStageExtras();
   robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null, { v: run.hack.capacity, max: run.hack.max });
   // 해킹 모드에서 대상을 보면 빠르게 확대 (시야각 보간 → 투영 행렬 다시 계산). 마우스 감도도 시야각에 맞춰 줄임
@@ -450,7 +482,10 @@ function step(dt) {
   if (cov) hackLines.update(lastLights, cov, run.lightColliders());
   const covMask = cov ? cov.hatch : null;
   draw(fpCam, { covMask, cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
-    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null, smoke: run.smoke });
+    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null, smoke: run.smoke,
+    // 빈 공간 튜토리얼: 방은 아직 안 생긴 상태(생성 평면이 아주 뒤 = 방 화소 전부 버림) + 장치(문·엘리베이터·맵 카메라) 0 → 옅은 빈 공간 + 바닥 격자 + 시범 카메라만
+    //  해킹 모드 테두리·감시 범위 빗금은 생성 판을 거치지 않으므로 그대로 보임 = 해킹 모드로 '벽 너머'(아직 안 만든 맵의 뼈대)가 보임
+    build: run.tut ? { r: -1e6, o: player.pos, dir: buildDir, dev: 0 } : undefined });
 }
 /** 메인 메뉴 연출 한 프레임: 규칙(발각·조작)은 돌리지 않고 장치만 움직이며, 연출이 고른 카메라로 그림 */
 function stepMenu(dt) {
@@ -483,12 +518,17 @@ window.__sim = {
   run, player, clock, pipe, cine, menuCam, keys: player.keys,
   get devices() { return devices; }, get room() { return room; }, get screen() { return screen; }, get view() { return lastView; },
   /** 새 게임과 같은 흐름(로딩 → 1스테이지). 헤드리스에서는 마우스 잠금이 안 되므로 일시 정지 메뉴를 닫고 바로 진행 */
-  start: async () => { await playStage(CAMPAIGN[0]); paused = false; menu.close(); },
+  start: async (o = {}) => { await playStage(CAMPAIGN[0], o); paused = false; menu.close(); },
+  /** 스테이지 id로 시작 (자동 시험) */
+  play: async (id, o = {}) => { await playStage(findStage(id), o); paused = false; menu.close(); },
+  /** 규칙 + 대사를 고정 시간으로 n번 (헤드리스는 프레임이 느려 실제 시간으로는 대사가 거의 안 흐름) */
+  tick: (dt, n = 1) => { for (let i = 0; i < n; i++) { if (!intro.active) { devices.tutCam = !!run.tut?.camOn; lastLights = run.update(dt, fpCam); } director.update(dt, run, { playing: true, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef) }); } },
   /** 실험실 첫 방(TEST 01) */
   lab: async (i = 0) => { await playStage(LAB[i], { lab: true }); paused = false; menu.close(); },
+  setPaused: (v) => { if (v) openPause(); else { paused = false; menu.close(); } },
   afterClear, menu, get doors() { return doors; }, get elevator() { return elevator; }, get stageDef() { return stageDef; }, get terms() { return terms; },
   loadStage, enterMainMenu,
-  get intro() { return intro; }, sound,
+  get intro() { return intro; }, sound, radio, director,
   restartForTest: (fromDeath = false) => beginRestartIntro(fromDeath, () => fromDeath ? run.restart(true) : run.restartStage(true)),
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),

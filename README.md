@@ -18,6 +18,7 @@ npm run dev        # http://localhost:5173/
 | 입력 | 동작 |
 |---|---|
 | 메뉴 | 새 게임(1스테이지 지하 주차장 → 2스테이지 물류 창고 → 3스테이지 반도체 클린룸) / 이어하기(저장된 스테이지) / 실험실(TEST 01 등, 진행 저장과 따로 — `npm run dev`로 띄우면 캠페인 스테이지도 [개발]로 골라 바로 시작) / 옵션(그래픽 하·중·상, 광과민성 보호, 마우스 감도, 소리 크기) |
+| (새 게임 1스테이지) Space | 빈 공간 튜토리얼(연구원 무전) 건너뛰기 — 튜토리얼 중에는 이동 없이 시점·Tab만 |
 | Esc | 일시 정지 (재개 / 재시작 / 옵션 / 메인 화면으로) |
 | 마우스 / WASD / Shift | 시점 / 이동 / 빨리 |
 | C / Space | 앉기(켜고 끄기, 땅에서만) / 점프(서 있을 때만) |
@@ -39,5 +40,7 @@ npm run dev        # http://localhost:5173/
 - `tools/analyze-stage.mjs` 스테이지 검증: `node tools/analyze-stage.mjs "STAGE 1"` — 게임과 같은 판정 코드로 장치를 150초 움직이며 '해킹 없이 한 번도 안 보이고 가는 길'(단말기 순서대로 → 출구)이 있는지 시간 확장 BFS로 계산
 - `proto/` 시제품 기록 (`/proto/stealth-v1/`)
 - `docs/CHANGES.md` three.js가 해 준 것 / 내가 구현한 것, `docs/EXPERIMENTS.md` 실험 기록
-- `src/audio/` 효과음 (`sound.js`, 소리 파일 `sfx/`)
+- `src/audio/` 효과음 (`sound.js`, 소리 파일 `sfx/`) · 연구원 음성 `voice/`(AI 생성 — 아래)
+- `src/dialogue/` 연구원 대사: `lines.js`(대사표 — 자막 한국어·음성 영어), `radio.js`(대기열·무전 자막), `director.js`(언제 무슨 대사 + 키 안내 + 1스테이지 빈 공간 튜토리얼)
+- `tools/voice/make_voice.py` 음성 다시 만들기: 대사를 고친 뒤 `python3 tools/voice/make_voice.py <모델 폴더> [ID...]` (Kokoro-82M ONNX: `kokoro-v1.0.onnx`·`voices-v1.0.bin`, `pip install kokoro-onnx soundfile`, ffmpeg)
 - `sources.txt` 외부 코드·공식·에셋 출처

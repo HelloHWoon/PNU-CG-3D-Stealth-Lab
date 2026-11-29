@@ -47,6 +47,9 @@ export function makeStage1(P = {}) {
     id: 'STAGE 1', title: '지하 주차장',
     goal: '관리실 문을 열고, 관리실 단말기로 출구 엘리베이터를 불러 타기',
     tabHint: true,     // 해킹 모드를 한 번 켤 때까지 화면 아래 [Tab] 안내
+    tutorial: true,    // 새 게임: 빈 공간 튜토리얼(연구원 대사)부터 → 끝나면 맵 생성 (11/29 본인 구상, 설계 기록 193번)
+    // 구역: 'tut' = 빈 공간 튜토리얼(시범 카메라 CAM-0만), 'main' = 실제 맵 (3스테이지 구역 구조를 그대로 씀 — 빛·해킹 대상·감시 범위 지도가 구역마다)
+    zones: { start: 'main' },
     hacks: [],         // 해킹 차단: 해킹 모드는 보기·분석만
     H: 3.2, xh: 12, zh: 9,
     exit: [7.1, 8.9], exitKind: 'elevator', exitName: '출구 엘리베이터',   // 11/27: 셔터 → 엘리베이터 (문 폭 3 → 1.8 m)
@@ -69,9 +72,11 @@ export function makeStage1(P = {}) {
     ],
     start: o.start,
     cameras: [
-      { name: 'CAM-A', kind: 'spot', ...o.camA, sweep: 0, intensity: 95 },                                                       // 고정: 가운데 통로
-      { name: 'CAM-B', kind: 'spot', pos: [-6.85, 2.9, -4.85], aim: [-10.5, 0, -7.8], sweep: 25, period: 8, inner: 11, outer: 14, intensity: 80 },   // 관리실 안: T-2를 훑음
-      { name: 'CAM-C', kind: 'spot', ...o.camC, intensity: 90 },                                                                  // 엘리베이터 앞
+      // 튜토리얼 시범 카메라 (11/29): 시작 자리 앞 6 m, 맵에는 없음(튜토리얼 동안만 보임·빛·분석, 맵이 생기면 사라짐)
+      { name: 'CAM-0', kind: 'spot', zone: 'tut', tutOnly: true, pos: [9.75, 2.7, 1.6], aim: [6.2, 0, -1.2], sweep: 28, period: 7, inner: 13, outer: 17, intensity: 95 },
+      { zone: 'main', name: 'CAM-A', kind: 'spot', ...o.camA, sweep: 0, intensity: 95 },                                                       // 고정: 가운데 통로
+      { zone: 'main', name: 'CAM-B', kind: 'spot', pos: [-6.85, 2.9, -4.85], aim: [-10.5, 0, -7.8], sweep: 25, period: 8, inner: 11, outer: 14, intensity: 80 },   // 관리실 안: T-2를 훑음
+      { zone: 'main', name: 'CAM-C', kind: 'spot', ...o.camC, intensity: 90 },                                                                  // 엘리베이터 앞
     ],
     drones: [],
   });

@@ -23,6 +23,7 @@ import { exposureEach } from '../src/stealth/detect.js';
 export function analyzeStage(def, { offNames = [], maxLegs = Infinity } = {}) {
   const room = buildRoom(def);
   const devices = new Devices(new THREE.Scene(), room, (g) => new THREE.Mesh(g));
+  devices.zone = room.zones?.start ?? null;   // 구역이 있는 방은 시작 구역 장치만 (1스테이지: 튜토리얼 시범 카메라 CAM-0은 'tut' 구역이라 빠짐)
   const P = CONFIG.player, D = CONFIG.detect;
   const CELL = 0.3, DT = 0.25, T = 150;
   const xs = def.bounds.x, zs = def.bounds.z;

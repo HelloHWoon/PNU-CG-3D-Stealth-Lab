@@ -49,6 +49,8 @@ export class TestRun {
     this.hackSel = 0;            // 해킹 창에서 고른 줄 (HACK_ORDER 번호). 휠로 바꾸고 E·클릭으로 실행
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
     this.sfx = [];               // 소리 신호 이름 (audio/sound.js가 꺼내 감, 11/27)
+    this.talks = [];             // 대사 신호 이름 (dialogue/director.js가 꺼내 감, 11/29)
+    this.tut = null;             // 1스테이지 빈 공간 튜토리얼 중 { camK, camOn, tabShown } — 몸이 멈추고 발각·상호작용 없음, Tab·시점·분석만
     // 3스테이지 (11/29, 설계 기록 185번)
     this.items = new Set();      // 가진 물건 (카드키)
     this.keypad = null;          // 키패드 입력 중 { term, entry } — 세상 시간은 그대로 흐름(긴장), 몸은 멈춤
@@ -95,20 +97,23 @@ export class TestRun {
   exitOpen() { return this.doors.isOpen(this.room.exit.door); }
   /** 해킹 모드 조준 대상: 감시 장치 + 단말기(스캔, 11/27). 분석 개수 등 '감시 장치만'은 devices.targets() */
   /** 지금 구역의 단말기 스캔 대상 (11/29: 다른 구역 단말기가 해킹 모드에 보였음 — 감시 장치처럼 구역으로 거름) */
-  zoneTerms() { return (this.terms ?? []).filter(t => !this.zone || !t.term.zone || t.term.zone === this.zone); }
-  targets() { const T = this.zoneTerms(); return T.length ? [...this.devices.targets(), ...T] : this.devices.targets(); }
+  zoneTerms() { if (this.zone === 'tut') return []; return (this.terms ?? []).filter(t => !this.zone || !t.term.zone || t.term.zone === this.zone); }
+  targets() { if (this.tut && !this.tut.camOn) return [];   // 튜토리얼: 시범 카메라가 나타나기 전에는 조준할 것 없음
+    const T = this.zoneTerms(); return T.length ? [...this.devices.targets(), ...T] : this.devices.targets(); }
 
   /** 새 게임·이어하기: saved = 저장된 진행(이어하기) 또는 null(새 게임). 이미 하던 판이 있어도 처음부터 */
   start(saved = null) {
     this.started = true; this.reset(true);
     if (saved) this.detections = saved.detections ?? 0;
     this.hackUsedOnce = false;   // 이번 판에서 해킹 모드를 한 번이라도 켰는가 (1스테이지 [Tab] 안내를 그때까지만 보임)
+    this.detStart = this.detections;   // 이 스테이지를 시작할 때의 발각 횟수 (통과 대사: 이 스테이지 발각 0회인가)
     this.events.push({ type: 'start' });
   }
   /** keepDevices: 재시작 연출용 — 장치는 지금 자리에 두고(사라지는 연출), 다 사라진 뒤 연출이 resetDevices()를 부름 */
   reset(full, keepDevices = false) {
     // 체크포인트(구역을 넘어간 뒤, 3스테이지 에어 샤워): 처음부터가 아니라 그 지점에서 — 새 게임·스테이지 시작(full)이면 지움
     if (full) this.checkpoint = null;
+    this.tut = null;
     const cp = this.checkpoint, s = cp ?? this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch ?? 0);
     this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null; this.elev = null; this.elevator?.reset();
@@ -128,6 +133,8 @@ export class TestRun {
   /** 소리 신호: 'press' 단말기 버튼 · 'deny' 상호작용 불가 · 'hackOn'/'hackOff' 해킹 모드 전환 · 'hacked' 발각 · 'hackApply' 해킹 실행
    *  · 'elevDoor' 엘리베이터 문(위치·음높이 함께: { name, pos, rate }) (audio/sound.js). 스캔·상승·맵 생성 소리는 상태를 보고 소리 쪽에서 냄 */
   cue(name, extra = null) { this.sfx.push(extra ? { name, ...extra } : name); }
+  /** 대사 신호 (dialogue/director.js): 'title' · 'exitOpen' · 'noCap' · 'readerDenied' · 'pickup' · 'keypadWrong' · 'airStart' · 'airDone' */
+  talk(name) { this.talks.push(name); }
 
   // ---- 입력에서 부르는 동작 ----
   toggleHack() {
@@ -150,18 +157,19 @@ export class TestRun {
     if (this.keypad) { this.keypad = null; return; }     // 키패드 입력 중 E = 닫기
     if (this.mode === 'hack') { this.applyHack(this.hackList()[this.hackSel]); return; }
     const t = this.target;
+    if (this.tut) return;   // 빈 공간 튜토리얼: 단말기 없음
     if (!(this.mode === 'fp' && t?.type === 'terminal' && t.near)) return;
     const T = t.term;
     // 3스테이지 상호작용 (11/29): 물건 줍기 / 카드 리더(물건 필요) / 키패드(비밀번호 입력 창)
     if (T.kind === 'pickup') {
       if (this.items.has(T.item)) return;
-      this.items.add(T.item); this.cue('pickup');
+      this.items.add(T.item); this.cue('pickup'); this.talk('pickup');
       this.events.push({ type: 'pickup', name: T.short });
       return;
     }
     if (!T.opens) return;
     if (T.kind === 'reader' && !this.items.has(T.item) && !this.doors.isOpen(T.opens)) {
-      this.cue('deny'); this.say(`${T.short}: ${this.itemName(T.item)} 필요`); return;
+      this.cue('deny'); this.talk('readerDenied'); this.say(`${T.short}: ${this.itemName(T.item)} 필요`); return;
     }
     if (T.kind === 'keypad' && !this.doors.isOpen(T.opens) && !this.doors.byId[T.opens].opening) {
       this.keypad = { term: T, entry: '' }; this.cue('click'); return;
@@ -171,6 +179,7 @@ export class TestRun {
       this.cue('press');
       if (door.kind === 'elevator') this.cue('elevDoor', { pos: door.center });   // 문이 멀리 있으므로 위치 소리
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: t.term.short, exit: door.id === this.room.exit.door });   // 화면 위쪽 큰 글자 (hud.js)
+      if (door.id === this.room.exit.door) this.talk('exitOpen');
     }
     else {   // 상호작용할 수 없음 (지금은 '이미 연 단말기'뿐 — 나중에 열쇠·카드키 조건도 여기서 같은 소리로)
       this.cue('deny');
@@ -184,13 +193,14 @@ export class TestRun {
   applyHack(id) {
     const t = this.target; if (!t || this.mode !== 'hack' || !id) return;
     if (t.kind === 'terminal') { this.say(`${t.term.short}: 단말기 접속은 1인칭에서 [E] (${t.term.range} m 안)`); return; }
+    if (this.room.hacks?.length === 0) return;   // 해킹 차단 시험실: 해킹 창이 없으므로 E·클릭·숫자도 아무 일 없음
     const r = this.hack.apply(id, t, this.hackCtx());
     if (r.ok) {
       this.burst = Math.max(this.burst, 0.6); this.cue('hackApply');
       if (r.effect?.view) this.enterView(t, r.effect.duration);
       else this.say(`${t.name} — ${r.stats.duration}초 강제 종료`);
     }
-    else this.say(`${t.name}: ${r.reason}`);
+    else { this.say(`${t.name}: ${r.reason}`); if (r.reason.startsWith('처리 용량 부족')) this.talk('noCap'); }
   }
   itemName(id) { return this.room.items?.find(i => i.id === id)?.name ?? id; }
 
@@ -225,7 +235,7 @@ export class TestRun {
       const door = this.doors.byId[k.term.opens];
       this.doors.open(door.id); this.cue('keypadOk'); this.keypad = null;   // 비밀번호 맞음 (11/29 본인: question_004)
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: k.term.short, exit: false });
-    } else { this.cue('deny'); this.say(`${k.term.short}: 비밀번호가 틀림`); k.entry = ''; }
+    } else { this.cue('deny'); this.talk('keypadWrong'); this.say(`${k.term.short}: 비밀번호가 틀림`); k.entry = ''; }
   }
   keypadBack() { if (this.keypad) this.keypad.entry = this.keypad.entry.slice(0, -1); }
 
@@ -278,6 +288,7 @@ export class TestRun {
   /** 엘리베이터 연출 한 프레임 (실제 시간): 문 닫힘 → 칸·플레이어가 올라감(점점 빠르게) → 어두워짐 → 통과 화면 */
   stepElevator(dt) {
     const e = this.elev, P = this.player;
+    P.canLook = false;   // 엘리베이터 연출 내내 시점 고정 (11/29 본인 요청 — 전에는 문 쪽으로 돌아선 뒤 마우스로 자유롭게)
     e.t += dt;
     this.hackMix = Math.max(0, this.hackMix - dt * 3); this.burst = 0;   // 해킹 모드에서 들어섰으면 일반 화면으로 돌아옴
     this.doors.update(dt);   // 닫히는 문은 실제 시간으로
@@ -314,7 +325,7 @@ export class TestRun {
       this.doors.close(A.outer);
       this.cue('elevDoor', { pos: this.doors.byId[A.outer].center, rate: 0.88 });
       this.smoke = { t: 0, emitEnd: 1e9 };   // 소독 연기 (render/smoke.js) — 바깥 문이 닫히기 시작할 때부터 뿜음
-      this.say('에어 샤워 — 바깥 문 잠김 · 소독 중');
+      this.say('에어 샤워 — 바깥 문 잠김 · 소독 중'); this.talk('airStart');
       return;
     }
     const a = this.air; a.t += dt;
@@ -328,7 +339,7 @@ export class TestRun {
     // 안쪽 문이 열리기 1.2초 전에 분사를 멈춤 → 이미 나온 연기가 흩어지는 동안 문이 열림
     if (a.switched && this.smoke && this.smoke.emitEnd > 1e8 && a.t >= (A.wait ?? 2.5) - 1.2) this.smoke.emitEnd = this.smoke.t;
     if (a.switched && a.t >= (A.wait ?? 2.5)) {
-      this.doors.open(A.inner); this.cue('elevDoor', { pos: this.doors.byId[A.inner].center });
+      this.doors.open(A.inner); this.cue('elevDoor', { pos: this.doors.byId[A.inner].center }); this.talk('airDone');
       this.air = null;
     }
   }
@@ -351,8 +362,9 @@ export class TestRun {
     }
     if (this.mode === 'clear' && this.elev) { this.stepElevator(dt); return this.devices.lights(this.clock.world); }
     // 결정 D5(11/26 변경): 해킹 모드에서도 이동 — 속도는 세상 시간 배율만큼. 키패드 입력·시점 보기 중에는 몸이 멈춤(11/29)
-    P.canMove = this.mode !== 'clear' && this.started && !this.keypad && !this.viewing;
-    P.canLook = this.mode !== 'clear';                  // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기). 시점 보기 중에는 마우스가 카메라를 돌림
+    P.canMove = this.mode !== 'clear' && this.started && !this.keypad && !this.viewing && !this.tut;   // 튜토리얼: 몸은 멈춤, 시점·Tab만
+    P.canLook = this.mode !== 'clear' && !(this.tut && !this.hackUsedOnce);   // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기). 시점 보기 중에는 마우스가 카메라를 돌림
+    //  빈 공간 튜토리얼: 해킹 모드를 처음 켤 때까지 시점 고정 (11/29 본인 요청 — 시범 카메라가 화면 위쪽 가운데에 보이는 시작 시점 그대로)
     P.update(dt, this.clock.scale);                     // 몸(이동·앉기·중력)은 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
     if (this.viewing) this.stepView(dt);
 
@@ -371,7 +383,7 @@ export class TestRun {
 
     // 발각: 화면과 같은 빛 목록으로 몸 표본점 검사 → 장치마다 노출 게이지 (세상 시간으로 증감)
     const lights = this.devices.lights(this.clock.world);
-    if (this.mode !== 'clear' && this.started) {
+    if (this.mode !== 'clear' && this.started && !this.tut) {   // 튜토리얼(빈 공간)에서는 발각 없음
       const D = CONFIG.detect;
       const seen = exposureEach(lights, P.pos, this.lightColliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
       let full = -1, top = 0, topAmt = 0, who = -1;
@@ -415,7 +427,7 @@ export class TestRun {
         }
       }
     }
-    else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' ? this.aimTerminal(fpCam) : null; }
+    else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' && !this.tut ? this.aimTerminal(fpCam) : null; }
     return lights;
   }
 }

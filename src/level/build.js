@@ -51,7 +51,8 @@ export function buildRoom(def) {
   const solid = [...def.shell, ...def.props];
   return {
     id: def.id, title: def.title,
-    goal: def.goal, tabHint: !!def.tabHint,   // 시험실 시작 제목 아래 목표 문장 / 해킹 모드 첫 사용 전 [Tab] 안내
+    goal: def.goal, tabHint: !!def.tabHint, tutorial: !!def.tutorial,   // tutorial = 새 게임으로 시작하면 빈 공간 튜토리얼(dialogue/director.js)부터
+      // 시험실 시작 제목 아래 목표 문장 / 해킹 모드 첫 사용 전 [Tab] 안내
     hacks: def.hacks ?? null,                 // 쓸 수 있는 해킹 (null = 전부, [] = 해킹 차단)
     bounds: def.bounds,
     ceiling: def.ceiling ?? 4.6,              // 천장 높이 (감시 범위 지도: 이보다 높은 면 = 천장 윗면·벽 꼭대기는 뺌)
