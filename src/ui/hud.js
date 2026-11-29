@@ -34,19 +34,7 @@ export function goalText(run) {
   if (nt.kind === 'keypad') return L(`${esc(nt.name)} 비밀번호 → ${door} ${nd.verb.act}`, `${esc(tr(nt.name))} passcode → ${verb} ${door}`);
   return L(`${esc(nt.name)} → ${door} ${nd.verb.act}`, `${esc(tr(nt.name))} → ${verb} ${door}`);
 }
-/** 발각 원인 한 줄 (게임 오버 화면) — 대사 연출과 같은 기록(run.deathCtx, game/test.js die) */
-function causeText(c) {
-  if (!c) return '';
-  if (c.keypad) return L('키패드 입력 중', 'while typing the passcode');
-  if (c.viewing) return L('시점 보기 중', 'while using camera view');
-  if (c.recentOn) return L('강제 종료가 풀린 직후', 'right after the shutdown wore off');
-  if (c.crouchSafe) return L('서 있었음 — 앉았으면 안 보였음', 'standing — crouching would have hidden you');
-  if (c.air) return L('공중에서', 'in mid-air');
-  if (c.hack) return L('해킹 모드 중 (해킹 모드에서도 감시는 계속됨)', 'in hack mode (cameras still watch)');
-  if (c.kind === 'drone') return L('드론 탐조등 앞', 'in front of the drone');
-  if (c.warnT >= 2.5) return L(`경고음이 ${c.warnT.toFixed(1)}초 이어짐`, `warning sounded for ${c.warnT.toFixed(1)} s`);
-  return '';
-}
+const LATE_MS = 1500;
 
 export class Hud {
   constructor() {
@@ -74,6 +62,8 @@ export class Hud {
   }
   hideBig() { this.el.big.hidden = true; this.el.big.className = ''; this.bigKind = null; this.bigEnd = 0; }
 
+  /** 게임 오버·결과 보고서의 버튼(키 포함)을 쓸 수 있는가 — 화면에 나타난 뒤부터 */
+  actionsReady() { return performance.now() >= (this.actAt ?? 0); }
   update(dt, run, lights, perfText, cam) {
     const e = this.el, room = run.room;
     // 규칙 쪽에서 쌓인 사건
@@ -90,8 +80,8 @@ export class Hud {
         // 이 스테이지에서 해킹 모드를 한 번도 안 켰으면 키 안내 한 줄 (연구원 대사 D5와 같은 조건 — 키는 자막이 아니라 화면 안내로)
         const n = run.detections - (run.detStart ?? 0);
         setHTML(e.over, `<div class="ostat">${L(`이 시험실 발각 <b>${n}</b>회`, `Detections in this test: <b>${n}</b>`)}</div>`
-          + `<button type="button" data-act="restart">${L('재시작', 'Restart')}</button><div class="dim">${kbdRaw('Enter')} ${kbd('jump')} ${kbdRaw('R')}</div>`
-          + (run.hackUsedOnce ? '' : `<div class="khint">${kbd('hack')}&nbsp; ${L('해킹 모드', 'Hack mode')}</div>`));
+          + `<div class="late"><button type="button" data-act="restart">${L('재시작', 'Restart')}</button><div class="dim">${kbdRaw('Enter')} ${kbd('jump')} ${kbdRaw('R')}</div></div>`);
+        this.actAt = performance.now() + LATE_MS;   // 버튼·키는 1.5초 뒤부터 (11/30 본인 요청 — 발각 순간을 보고 나서)
         e.over.classList.remove('clear');
         setHidden(e.over, false);
         document.exitPointerLock?.();
@@ -99,7 +89,7 @@ export class Hud {
       // 통과: 연구원의 시험 보고서 (엘리베이터가 어두워진 뒤)
       if (ev.type === 'clear') {
         this.hideBig(); setHidden(e.over, true);
-        this.report.show(run, ev);
+        this.report.show(run, ev); this.actAt = performance.now() + LATE_MS;
         document.exitPointerLock?.();
       }
     }
@@ -123,9 +113,7 @@ export class Hud {
     document.body.classList.toggle('dead-late', dead && dt0 > 0.9);
     document.body.classList.toggle('dead-off', dead && (run.mode === 'over' || dt0 > 1.8));
     if (dead && (run.mode === 'over' || dt0 > 1.0) && this.bigKind !== 'detected') {
-      const cause = causeText(run.deathCtx);
-      this.big('detected', { t: L('발각', 'Detected'), s: L(`<span class="m">${esc(run.deathWho ?? '')}</span>에게 들킴`, `Spotted by <span class="m">${esc(run.deathWho ?? '')}</span>`),
-        h: cause ? `<span class="cause">${esc(cause)}</span>` : '' });
+      this.big('detected', { t: L('발각', 'Detected'), s: L(`<span class="m">${esc(run.deathWho ?? '')}</span>에게 들킴`, `Spotted by <span class="m">${esc(run.deathWho ?? '')}</span>`) });   // 원인 한 줄은 뺌 (11/30 본인 요청) — 원인 기록(run.deathCtx)은 연구원 대사가 씀
     }
 
     // 해킹 모드 = 정보 층

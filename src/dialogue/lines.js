@@ -15,6 +15,7 @@ export const LINES = {
   V5b: { who: 'B', ko: '뭘 망설여? 그냥 켜 봐.', en: 'What are you waiting for? Switch it on.' },
   V6:  { who: 'A', ko: '해킹 모드에선 시간이 느려지고, 벽 너머까지 보인다.', en: 'In hack mode, time slows down and you can see through walls.' },
   V7:  { who: 'A', ko: '카메라를 잠깐 바라봐. 감시 범위가 바닥에 표시될 거다.', en: 'Keep your eyes on the camera for a moment. Its coverage will show on the floor.' },
+  V7b: { who: 'B', ko: '카메라 말이야. 저기 빨간 거, 잠깐 쳐다봐.', en: 'The camera. The red one. Just look at it.' },   // 11/30: 분석할 때까지 기다림 (8초 뒤 한 번)
   V8:  { who: 'B', ko: '로봇이 생각을 할 수 있는진 모르겠지만, 생각할 시간은 준 거야.', en: "Not sure robots can think, but now you've got time to." },
   V9:  { who: 'A', ko: '좋아. 시뮬레이션 개시.', en: 'Good. Starting the simulation.' },
   // ---- 1스테이지 맵 ----
@@ -107,6 +108,10 @@ export const LINES = {
   R3a: { who: 'A', ko: '클린룸 입구부터 다시. 용량은 채워 놨다.', en: "Back at the clean room entrance. Capacity's full." },
   R3b: { who: 'B', ko: '카드키, 비밀번호, 순서대로. 천천히.', en: 'Keycard, then passcode. One step at a time.' },
   // ---- 해킹 ----
+  XG1: { who: 'A', ko: '잘했다. 그렇게 하는 거다.', en: "Well done. That's how it's done." },        // 11/30: 2스테이지 첫 강제 종료 (첫 카메라면 X9 대신, 드론이면 XH3 앞)
+  XG2: { who: 'A', ko: '좋아. 이제 그 카메라가 보는 걸 너도 본다.', en: 'Good. Now you see what it sees.' },   // 11/30: 3스테이지 첫 시점 보기
+  XK1: { who: 'B', ko: '연달아 끄네. 해킹 좀 다룰 줄 아는데?', en: 'Back to back? You actually know how to hack.' },          // 11/30: 해킹 모드 한 번에 강제 종료 2개째
+  XK2: { who: 'B', ko: '공중에서 연달아? 참 화려하게도 한다.', en: 'Mid-air, back to back? Showing off, are we?' },          // 11/30: 공중에서 강제 종료 2개째
   XH2: { who: 'B', ko: '용량 바닥. 이제 몸으로 버텨.', en: "Capacity's empty. You're on your own now." },
   XH3: { who: 'B', ko: '오, 가엾어라. 금방 다시 뜨겠지만.', en: "Aw, poor thing. It'll be back up soon, though." },
   XH4: { who: 'B', ko: '생각은 충분히 한 것 같은데?', en: "I think you've thought it through by now." },

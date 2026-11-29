@@ -94,7 +94,8 @@ export class Pipeline {
     this.particles = null;
     this.voidColor = new THREE.Color(0.5, 0.53, 0.57);   // 빈 공간(HDR 값, 노출·ACES 뒤 옅은 푸른 회색 — 흰 면과 구분되게 조금 어둡게)
     this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2),
-      mat(gridVert, gridFrag, { uniforms: { uVoid: { value: new THREE.Vector3(0.5, 0.53, 0.57) }, uCamPos: { value: new THREE.Vector3() } } }));
+      mat(gridVert, gridFrag, { uniforms: { uVoid: { value: new THREE.Vector3(0.5, 0.53, 0.57) }, uCamPos: { value: new THREE.Vector3() },
+        ...Object.fromEntries(Object.entries(this.worldMat.uniforms).filter(([k]) => /^(uL|uShadow|uSpotBias|uTime)/.test(k))) } }));   // 감시 빛 균일 변수는 장면 재질과 같은 객체(11/30 격자 바닥의 빛 웅덩이)
     this.gridMesh.position.y = -0.005; this.gridMesh.frustumCulled = false;
     this.depthBuildMat = mat(depthBuildVert, depthBuildFrag, { uniforms: BU }); this.depthBuildMat.colorWrite = false;
     // 해킹 모드가 다 켜졌을 때의 장면 패스 (11/27 본인 측정: 해킹 모드에서 고정 카메라 쪽을 보면 평균 50.9 fps — 장면 5.95 ms)
@@ -117,7 +118,7 @@ export class Pipeline {
       uKernel: { value: kernel }, uRadius: { value: CONFIG.ssao.radius }, uPower: { value: CONFIG.ssao.power } });
     this.blurMat = fs(blur4Frag, { tIn: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.volMat = fs(volumeFrag, { ...lightUniforms(), tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
-      uCamPos: { value: new THREE.Vector3() }, uVolK: { value: CONFIG.volume.density }, uSteps: { value: CONFIG.volume.steps }, uSkip: { value: -1 }, uTime: { value: 0 } });
+      uCamPos: { value: new THREE.Vector3() }, uVolK: { value: CONFIG.volume.density }, uSteps: { value: CONFIG.volume.steps }, uSkip: { value: -1 }, uFloorClip: { value: 0 }, uTime: { value: 0 } });
     this.lightU.push(this.volMat.uniforms);
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
       uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure },
@@ -216,9 +217,12 @@ export class Pipeline {
     const eu = this.edgeMat.uniforms;
     eu.tDepth.value = this.preRT.depthTexture; eu.uRes.value.set(this.w, this.h);
     eu.uOrigin.value.copy(view.origin); eu.uWave.value = view.wave; eu.uNearFar.value.set(cam.near, cam.far);
-    const sm = this.staticMesh, keep = sm.material; sm.material = this.edgeMat;
-    r.render(sm, cam); sm.material = keep;
-    for (const m of this.hackExtra ?? []) if (m.visible && m.position.lengthSq() === 0) { const k = m.material; m.material = this.edgeMat; r.render(m, cam); m.material = k; }   // 닫혀 멈춘 문만(움직이면 구운 경계와 어긋남)
+    const sm = this.staticMesh, keep = sm.material;
+    // 방이 아직 안 생겼으면(빈 공간 튜토리얼·생성 연출) 방 테두리는 그리지 않음 (11/30: 빈 공간에서 해킹 모드를 켜면 아직 없는 주차장 벽이 보였음)
+    if (!view.roomHidden) {
+      sm.material = this.edgeMat; r.render(sm, cam); sm.material = keep;
+      for (const m of this.hackExtra ?? []) if (m.visible && m.position.lengthSq() === 0) { const k = m.material; m.material = this.edgeMat; r.render(m, cam); m.material = k; }   // 닫혀 멈춘 문만(움직이면 구운 경계와 어긋남)
+    }
     if (!view.noTargets) for (const t of this.hackTargets) {
       if (t.hackOnlySel && !t.sel) continue;   // 단말기: 테두리는 레벨 메시에 이미 있고, 고른 때만 밝게
       t.hackMat.uniforms.uSel.value = t.sel ? 1 : 0; t.hackMat.uniforms.uAvail.value = t.hackOnlySel ? 0 : t.avail;
@@ -417,14 +421,14 @@ export class Pipeline {
       t.begin('부피광');
       vu.tDepth.value = this.preRT.depthTexture; vu.uInvProj.value.copy(invProj); vu.uCamWorld.value.copy(cam.matrixWorld);
       vu.uCamPos.value.setFromMatrixPosition(cam.matrixWorld); vu.uSteps.value = hackFull ? Math.min(8, this.opts.volSteps) : this.opts.volSteps;   // 해킹 화면에서는 흐린 번짐으로만 쓰므로 표본을 줄임
-      vu.uSkip.value = view.hatchOwn >= 0 ? view.hatchOwn : -1;
+      vu.uSkip.value = view.hatchOwn >= 0 ? view.hatchOwn : -1; vu.uFloorClip.value = building ? 1 : 0;   // 바닥이 아직 없으면 y = 0에서 자름
       this.fs(this.volMat, this.volRT);
       t.end();
     } else { r.setRenderTarget(this.volRT); r.setClearColor(0x000000, 1); r.clear(); }
 
     // 5.5) 해킹 모드: 테두리·대상 (해킹 모드일 때만)
     const hack = view.hack || 0;
-    if (hack > 0 && this.staticMesh) { t.begin('해킹'); this.renderHack(cam, view); t.end(); }
+    if (hack > 0 && this.staticMesh) { t.begin('해킹'); this.renderHack(cam, { ...view, roomHidden: roomBuilding }); t.end(); }
 
     // 6) 합성 → 화면
     const cu = this.compMat.uniforms;

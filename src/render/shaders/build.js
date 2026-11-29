@@ -6,6 +6,8 @@
 //    f > 0(생김): 0.3 m 안에 사라짐.  재시작 때 생성 위치가 거꾸로 움직이면 같은 식으로 '표면에서 떨어져 흩어지며 사라짐'이 됨
 //    지직거림: 1/20초마다 일부 입자가 옆으로 몇 cm 튐 (광과민성 보호면 없음)
 //  · 격자: 바닥 바로 아래(−5 mm) 큰 판. 아직 안 생긴 바닥 자리에만 보임(생긴 바닥이 깊이로 가림) — 3D 편집기의 빈 작업 공간처럼
+import { LIGHTS } from './common.js';
+
 export const BUILD_COMMON = /* glsl */`
 uniform float uBuildR; uniform vec3 uBuildO; uniform vec2 uBuildDir;
 float bh(float n) { return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
@@ -54,6 +56,7 @@ void main() {
 export const gridVert = /* glsl */`out vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 export const gridFrag = /* glsl */`
 precision highp float;
+${LIGHTS}
 in vec3 vW; out vec4 fragColor;
 uniform vec3 uVoid; uniform vec3 uCamPos;
 float lineAA(float x, float w) { float d = abs(fract(x - 0.5) - 0.5); float fw = fwidth(x); return 1.0 - smoothstep(w * fw, (w + 1.0) * fw, d); }
@@ -62,5 +65,17 @@ void main() {
   float l5 = max(lineAA(vW.x / 5.0, 0.9), lineAA(vW.z / 5.0, 0.9));  // 5 m 굵은 격자
   float fade = 1.0 - smoothstep(6.0, 26.0, length(vW.xz - uCamPos.xz));
   vec3 c = uVoid * (1.0 - (l1 * 0.06 + l5 * 0.12) * fade) + vec3(0.0, 0.03, 0.04) * l5 * fade;
+  // 감시 빛이 닿는 바닥 (11/30 본인: 빈 공간에서는 바닥이 없어 빛이 아래로 계속 내려갔음 — 부피광은 y = 0에서 자르고, 격자 바닥에 빛 웅덩이)
+  //  장면 셰이더(world.js)와 같은 규칙: 원뿔 × 그림자 × 람베르트(법선 = 위) / 거리², 감시 범위 안은 빨강으로 물듦
+  float red = 0.0; vec3 spots = vec3(0.0);
+  for (int i = 0; i < NL; i++) {
+    if (uLInt[i] <= 0.0) continue;
+    vec3 L; float d; float cone = coneOf(i, vW, L, d);
+    if (cone <= 0.0) continue;
+    float vis = cone * spotShadow(i, vW + vec3(0.0, 0.03, 0.0), true);
+    spots += RED * uLInt[i] * vis * max(L.y, 0.0) / (d * d);
+    red = max(red, vis);
+  }
+  c = c * mix(vec3(1.0), vec3(1.0, 0.16, 0.13), clamp(red, 0.0, 1.0) * 0.8) + spots * 0.35;
   fragColor = vec4(c, 1.0);
 }`;

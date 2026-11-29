@@ -15,6 +15,9 @@ import { kbd, kbdRaw } from '../input/keymap.js';
 const v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const PW_INFO = 250, PW_HACK = 290, GAP = 54, EDGE = 16;
+// 창 크기 배율 (11/30 본인 요청: 정보 창·해킹 창과 글자를 크게) — 화면 높이 1080 px에서 1.3배, 화면이 작으면 함께 작아짐(0.8~1.5 × 1.3).
+//  CSS 변수 --hs로 넘겨 글자·여백도 같은 배율 (style.css '해킹 창 배율')
+const uiScale = () => Math.min(1.5, Math.max(0.8, innerHeight / 1080)) * 1.3;
 
 export class HackPanel {
   constructor() {
@@ -44,7 +47,8 @@ export class HackPanel {
   update(run, cam) {
     const t = run.mode === 'hack' ? run.target : null;
     if (!t || run.hackMix < 0.9) { this.hide(); return; }
-    const W = innerWidth, H = innerHeight;
+    const W = innerWidth, H = innerHeight, k = uiScale(), PI = PW_INFO * k, PH = PW_HACK * k, G = GAP * k;
+    if (this.k !== k) { this.k = k; document.documentElement.style.setProperty('--hs', k.toFixed(3)); }
     v.copy(t.center()).project(cam);
     if (v.z > 1) { this.hide(); return; }                          // 카메라 뒤
     const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
@@ -65,12 +69,12 @@ export class HackPanel {
     Object.assign(this.box.style, { left: `${x - rpx}px`, top: `${y - rpx}px`, width: `${rpx * 2}px`, height: `${rpx * 2}px` });
 
     // 왼쪽 = 정보 창, 오른쪽 = 해킹 창. 화면 밖으로 나가면 가장자리에 붙임
-    const ix = THREE.MathUtils.clamp(x - rpx - GAP - PW_INFO, EDGE, W - EDGE - PW_INFO);
-    const hx = THREE.MathUtils.clamp(x + rpx + GAP, EDGE, W - EDGE - PW_HACK);
+    const ix = THREE.MathUtils.clamp(x - rpx - G - PI, EDGE, W - EDGE - PI);
+    const hx = THREE.MathUtils.clamp(x + rpx + G, EDGE, W - EDGE - PH);
     const top = (h) => THREE.MathUtils.clamp(y - h * 0.35, EDGE, H - EDGE - h);
-    Object.assign(this.info.style, { left: `${ix}px`, top: `${top(this.info.offsetHeight || 170)}px`, width: `${PW_INFO}px` });
-    Object.assign(this.hacks.style, { left: `${hx}px`, top: `${top(this.hacks.offsetHeight || 150)}px`, width: `${PW_HACK}px` });
-    const lx0 = ix + PW_INFO, lx1 = x - rpx, rx0 = x + rpx, rx1 = hx;
+    Object.assign(this.info.style, { left: `${ix}px`, top: `${top(this.info.offsetHeight || 170 * k)}px`, width: `${PI}px` });
+    Object.assign(this.hacks.style, { left: `${hx}px`, top: `${top(this.hacks.offsetHeight || 150 * k)}px`, width: `${PH}px` });
+    const lx0 = ix + PI, lx1 = x - rpx, rx0 = x + rpx, rx1 = hx;
     Object.assign(this.lineL.style, { left: `${Math.min(lx0, lx1)}px`, top: `${y}px`, width: `${Math.max(0, lx1 - lx0)}px` });
     Object.assign(this.lineR.style, { left: `${Math.min(rx0, rx1)}px`, top: `${y}px`, width: `${Math.max(0, rx1 - rx0)}px` });
 

@@ -132,8 +132,9 @@ addEventListener('keydown', (e) => {
   //  (전에는 생성·재시작 연출, 발각 연출이 0.5초 뒤부터, 엘리베이터 연출은 바로 아무 키로 건너뛰기였음: intro.skip / run.skipDeath / run.skipElevator는 남겨 둠)
   if (intro.active) return;               // 시작·재시작 생성 연출
   if (run.mode === 'dead') return;        // 발각 연출 (끝나면 게임 오버 화면)
-  if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code)) restart(); return; }   // 게임 오버 화면
+  if (run.mode === 'over') { if (['Enter', 'Space', 'KeyR'].includes(e.code) && hud.actionsReady()) restart(); return; }   // 게임 오버 화면 (버튼이 나타난 뒤부터 — 11/30)
   if (run.mode === 'clear' && run.elev && !run.elev.done) return;   // 엘리베이터 연출 중 (끝나면 통과 화면 — 그때부터 Enter·R)
+  if (run.mode === 'clear' && !hud.actionsReady()) return;   // 결과 보고서 버튼이 나타나기 전 (11/30)
   if (run.mode === 'clear') {   // 시험 통과: Enter = 다음 시험실(없으면 메인 화면), R = 같은 시험실 다시
     if (e.code === 'Enter') afterClear();
     if (e.code === 'KeyR') retryClear();

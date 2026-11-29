@@ -15,11 +15,13 @@
 //
 // 1스테이지 빈 공간 튜토리얼 (본인 구상: 아무것도 없는 공간에서 연구원이 대사로 알려 주고, 끝날 즈음 맵 생성 — [Space]로 건너뛰기)
 //  V1 → V2 → 시범 카메라 나타남 → V3 → V4 → V5(+ [Tab] 안내, 이미 해킹 모드를 켰으면 XP6·XP6r) → 해킹 모드를 켤 때까지(6초 지나면 V5b + 안내 깜빡임)
-//  → V6 → V7 → 시범 카메라 분석 완료(또는 4초) → V8 → V9 → 끝(main.js가 해킹 모드를 끄고 맵 생성 연출 시작). 건너뛰면 XP7
+//  → V6 → V7 → 시범 카메라 분석 완료까지 기다림(11/30 본인: 전에는 4초 뒤 그냥 넘어감 — 8초 지나면 V7b + 화면 안내, 해킹 모드를 끄면 바로 안내)
+//  → V8 → V9 → 끝(main.js가 해킹 모드를 끄고 맵 생성 연출 시작). 건너뛰면 XP7
+// 해킹 처음 배울 때 (11/30 본인): 설명 대사(S2-2 강제 종료·S3-3 시점 보기)가 끝나면 화면 안내(어떻게 하는지), 처음 성공하면 칭찬(XG1·XG2)
 import * as THREE from 'three';
 import { segmentHitsBox } from '../stealth/detect.js';
 import { L } from '../i18n.js';
-import { kbd } from '../input/keymap.js';
+import { kbd, kbdRaw } from '../input/keymap.js';
 
 const $ = (id) => document.getElementById(id);
 const TUT = [
@@ -29,7 +31,7 @@ const TUT = [
   { act: 'tab' },
   { until: (r) => r.mode === 'hack' || r.hackMix > 0.5, nagAfter: 6, nag: 'V5b' },
   { say: 'V6' }, { say: 'V7' },
-  { until: (r) => r.devices.targets().some(t => t.dev.analyzed), timeout: 4 },
+  { until: (r) => r.devices.targets().some(t => t.dev.analyzed), nagAfter: 8, nag: 'V7b', hint: 'scan' },
   { say: 'V8' }, { say: 'V9' },
   { act: 'end' },
 ];
@@ -55,7 +57,7 @@ export class Director {
     this.deaths = [];             // 이 스테이지 발각 기록 [{ pos, name }] (같은 자리·같은 카메라)
     this.restarts = 0; this.restartUsed = new Set();
     this.prevMode = null; this.prevElev = null; this.seeT = 0; this.boardT = 0;
-    this.lastChat = -1e9; this.xh2At = -1e9; this.closeN = 0; this.peak = false;
+    this.lastChat = -1e9; this.xh2At = -1e9; this.closeN = 0; this.peak = false; this.combo = 0; this.airCombo = 0;
     this.nag = { term: null, t: 0, seen: false }; this.idle = 0; this.idlePos = null; this.hackT = 0; this.elevWait = 0;
     if (this.el.key) { this.el.key.hidden = true; this.el.skip.hidden = true; }
   }
@@ -108,9 +110,13 @@ export class Director {
       if (s.act === 'tab') { run.tut.tabShown = true; T.i++; continue; }
       if (s.act === 'end') { run.tutDone = true; this.endTut(run); return; }
       if (s.until) {
-        if (s.until(run)) { T.i++; T.ut = 0; T.nagged = false; continue; }
+        if (s.until(run)) { T.i++; T.ut = 0; T.nagged = false; if (s.hint) this.hideHint(); continue; }
         T.ut += dt;
-        if (s.nag && !T.nagged && T.ut >= s.nagAfter) { T.nagged = true; this.radio.say(s.nag); this.blinkTab(); }
+        if (s.nag && !T.nagged && T.ut >= s.nagAfter) { T.nagged = true; this.radio.say(s.nag); if (!s.hint) this.blinkTab(); }
+        // 분석 기다리는 중: 재촉한 뒤, 또는 해킹 모드를 꺼 버렸으면 바로 화면 안내 (해킹 모드에서 카메라를 바라봐야 분석됨)
+        if (s.hint === 'scan' && !this.hint && (T.nagged || run.mode !== 'hack')) this.showHint(() => run.mode === 'hack'
+          ? L('카메라를 화면 가운데에 두고 기다리기 — 분석', 'Keep the camera in the center — analyzing')
+          : `${kbd('hack')}&nbsp; ${L('해킹 모드 → 카메라 바라보기', 'Hack mode → look at the camera')}`, 1e4, () => false);
         if (s.timeout && T.ut >= s.timeout) { T.i++; T.ut = 0; continue; }
         return;
       }
@@ -175,8 +181,10 @@ export class Director {
     if (this.tut && !run.tut) { this.tut = null; this.radio.clear(); }   // 튜토리얼 중 일시 정지 '재시작' 등으로 규칙이 처음 상태가 됨 → 튜토리얼 그만
     this.el.skip.hidden = !this.tut;
     if (this.tut) { const h = `${kbd('jump')}&nbsp; ${L('건너뛰기', 'Skip')}`; if (this.el.skip._h !== h) { this.el.skip._h = h; this.el.skip.innerHTML = h; } }
-    if (this.tut) { this.stepTut(dt, run); return; }
+    if (this.tut) { this.stepTut(dt, run); this.tickHint(); return; }
     const id = run.room.id, P = run.player, n = run.detections - (run.detStart ?? 0);
+    if (run.mode !== 'hack') this.combo = 0;            // 연달아 끄기 셈: 해킹 모드를 끄면 처음부터
+    if (P.onGround) this.airCombo = 0;                  //   공중 연달아: 땅에 닿으면 처음부터
 
     // 발각 → 게임 오버 화면
     if (run.mode === 'over' && this.prevMode !== 'over') { this.radio.say(this.pickDeath(run), { front: true, wait: 0.3 }); this.peak = false; }
@@ -194,7 +202,8 @@ export class Director {
       switch (t.name) {
         case 'title':   // 생성 연출이 끝나고 큰 제목이 뜬 뒤
           if (id === 'STAGE 1') this.once('M1', { wait: 3.0, onStart: () => this.showHint(() => `${kbd('crouch')}&nbsp; ${L('앉기', 'Crouch')}`, 8, () => P.crouch) });
-          if (id === 'STAGE 2') { this.once('S2-1', { wait: 2.4 }); this.once('S2-2'); this.once('S2-3'); }
+          // S2-2(강제 종료 설명)가 끝나면 어떻게 하는지 화면 안내 — 처음 해킹할 때까지(최대 20초)
+          if (id === 'STAGE 2') { this.once('S2-1', { wait: 2.4 }); this.once('S2-2', { onEnd: () => this.showHint(() => this.howTo(run, 'shutdown'), 20, () => run.hacksUsed > 0) }); this.once('S2-3'); }
           if (id === 'STAGE 3') { this.once('S3-1', { wait: 2.4 }); this.once('S3-2'); }
           break;
         case 'exitOpen': if (id === 'STAGE 1') this.once('M3'); break;
@@ -210,15 +219,25 @@ export class Director {
         case 'airDone': this.once('S3-9'); break;
         case 'termAgain': this.react('XP3'); break;
         case 'hackOk':
-          if (!t.view && t.kind === 'drone') this.react('XH3');        // 첫 강제 종료가 드론이면 XH3만 (X9는 카메라를 처음 끌 때)
-          else if (!t.view && t.kind === 'cctv') this.react('X9');
+          // 처음 해 본 해킹 칭찬 (11/30 본인, 그 해킹을 배우는 스테이지에서만): 강제 종료 = 2스테이지 XG1, 시점 보기 = 3스테이지 XG2
+          //  우선순위: 칭찬 먼저 → 드론이면 XH3가 뒤에(3초 안에 못 나오면 버림), 카메라면 X9('꺼졌다! 6초야')는 이번엔 생략하고 다음 카메라 때
+          // 연달아 끄기 (11/30 본인): 해킹 모드 한 번(켜고 끌 때까지) 안에서 강제 종료 2번째부터 XK1 '해킹 좀 다룰 줄 아는데?',
+          //  땅에 닿기 전(점프 → 공중에서 해킹 모드, 세상 0.1배라 천천히 떨어짐)에 2번째부터 XK2 '참 화려하게도 한다' — 스테이지마다 한 번씩
+          //  우선순위: 첫 해킹 칭찬 XG1 > 공중 연달아 XK2 > 연달아 XK1 > 드론 농담 XH3 / X9. 칭찬·연달아 줄은 6초 기다림(앞 대사 뒤에 밀려도 나오게)
+          if (!t.view) {
+            this.combo++; this.airCombo = P.onGround ? 0 : this.airCombo + 1;
+            const praised = id === 'STAGE 2' && this.react('XG1', { expire: 6 });
+            const combo = !praised && ((this.airCombo >= 2 && this.react('XK2', { expire: 6 })) || (this.combo >= 2 && this.react('XK1', { expire: 6 })));
+            if (!combo && t.kind === 'drone') this.react('XH3');
+            else if (!combo && t.kind === 'cctv' && !praised) this.react('X9');
+          } else if (id === 'STAGE 3') this.react('XG2', { expire: 6 });
           if (run.hack.capacity < 1 && this.react('XH2')) this.xh2At = performance.now() / 1000;
           break;
       }
     }
     if (!play) { this.idle = 0; this.hackT = 0; return; }
     if (id === 'STAGE 1' && run.mode === 'fp' && run.target?.type === 'terminal') this.once('M2');
-    if (id === 'STAGE 3' && run.mode === 'hack' && run.target?.kind === 'cctv') this.once('S3-3');
+    if (id === 'STAGE 3' && run.mode === 'hack' && run.target?.kind === 'cctv') this.once('S3-3', { onEnd: () => this.showHint(() => this.howTo(run, 'view'), 20, () => !!run.viewing) });
     this.watchDrone(dt, run, ctx.cam, id);
     this.watchBoard(dt, run);
     this.watchNag(dt, run, id);
@@ -228,10 +247,22 @@ export class Director {
       const L = run.doors.list.find(d => d.kind === 'laser');
       if (L && !run.doors.isOpen(L.id) && Math.hypot(P.pos.x - L.center.x, P.pos.z - L.center.z) < 2) this.react('XP5');
     }
-    // 키 안내: 한 번 앉거나(또는 접속) 시간이 지나면 사라짐
-    const h = this.hint;
-    if (h && (performance.now() > h.until || h.done())) { this.hint = null; this.el.key.hidden = true; }
-    if (this.hint) this.el.key.classList.toggle('up', !this.el.tab.hidden);   // [Tab] 안내와 겹치면 위로
+    this.tickHint();
+  }
+  /** 키 안내: 할 일을 하거나(done) 시간이 지나면 사라짐. 내용이 함수면 매 프레임 다시 (해킹 모드 켬·끔, 키 바꾸기에 따라) */
+  tickHint() {
+    const h = this.hint; if (!h) return;
+    if (performance.now() > h.until || h.done()) { this.hideHint(); return; }
+    if (h.fn) { const html = h.fn(); if (html !== h.html) { h.html = html; this.el.key.innerHTML = html; } }
+    this.el.key.classList.toggle('up', !this.el.tab.hidden);   // [Tab] 안내와 겹치면 위로
+  }
+  hideHint() { this.hint = null; this.el.key.hidden = true; }
+  /** 해킹 하는 법 안내 (강제 종료 / 시점 보기) — 1인칭이면 해킹 모드 켜기부터 */
+  howTo(run, what) {
+    const pre = run.mode === 'hack' ? '' : `${kbd('hack')}&nbsp; ${L('해킹 모드', 'Hack mode')} → `;
+    if (what === 'shutdown') return `${pre}${L('카메라 조준', 'aim at a camera')} → ${kbd('interact')}&nbsp; ${L('강제 종료', 'Shutdown')}`;
+    const n = run.hackList().indexOf('view') + 1;
+    return `${pre}${L('카메라 조준', 'aim at a camera')} → ${kbdRaw(String(n || 2))}&nbsp; ${L('시점 보기', 'Camera view')}`;
   }
   /** 드론이 처음 화면에 들어옴 (2스테이지): 0.2초마다 — 화면 안 + 22 m 안 + 눈에서 직접 보임(빛 판정과 같은 상자) */
   watchDrone(dt, run, cam, id) {
@@ -286,7 +317,8 @@ export class Director {
     if (run.mode === 'hack') { this.hackT += dt; if (this.hackT >= 60) this.chat('XH4', run); } else this.hackT = 0;
   }
   showHint(html, sec, done) {
-    this.hint = { until: performance.now() + sec * 1000, done };
-    this.el.key.innerHTML = typeof html === 'function' ? html() : html; this.el.key.hidden = false;
+    const fn = typeof html === 'function' ? html : null, h0 = fn ? fn() : html;
+    this.hint = { until: performance.now() + sec * 1000, done, fn, html: h0 };
+    this.el.key.innerHTML = h0; this.el.key.hidden = false;
   }
 }

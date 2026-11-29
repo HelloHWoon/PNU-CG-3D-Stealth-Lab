@@ -63,7 +63,7 @@ export class Report {
         </div>
       </div>
       ${summary}
-      <div class="rbtn"><button type="button" data-act="next">${esc(run.afterLabel ?? L('메인 화면으로', 'Main menu'))}</button><button type="button" data-act="retry" class="sub">${L('다시 하기', 'Retry')}</button><a data-act="save" class="sub" role="button" href="${this.fileURL()}" download="${this.fileName()}">${L('기록 저장', 'Save record')}</a>
+      <div class="rbtn late"><button type="button" data-act="next">${esc(run.afterLabel ?? L('메인 화면으로', 'Main menu'))}</button><button type="button" data-act="retry" class="sub">${L('다시 하기', 'Retry')}</button><a data-act="save" class="sub" role="button" href="${this.fileURL()}" download="${this.fileName()}">${L('기록 저장', 'Save record')}</a>
         <span class="dim">${kbdRaw('Enter')} ${L('다음', 'next')} · ${kbdRaw('R')} ${L('다시', 'retry')}</span></div>
     </div>`;
     this.el.hidden = false;
