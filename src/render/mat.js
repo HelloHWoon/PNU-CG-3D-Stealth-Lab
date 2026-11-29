@@ -16,4 +16,6 @@ export const MAT = {
   DOCK: 11,     // 도크 레벨러 (윗면 줄무늬 철판, 앞면 범퍼)
   SHUTTER: 12,  // 닫힌 하역장 셔터 (가로 살)
   STEEL: 13,    // 에어 샤워 안쪽 회색 칠 (11/29): 단색 어두운 회색 — 흰 소독 연기가 보이게. 외곽선 없음(paint로 씀)
+  // 수납장 (11/29 5차, level/office.js cabinet): 상자 하나 + 셰이더 무늬(shaders/world.js cabinetPattern) — 번호 = 앞면 방향
+  CABINET_PX: 14, CABINET_NX: 15, CABINET_PZ: 16, CABINET_NZ: 17,
 };

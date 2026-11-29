@@ -115,6 +115,31 @@ vec2 containerPattern(vec3 n, float doorSide) {
   return vec2(clamp(ln, 0.0, 1.0), shade);
 }
 
+// 수납장 무늬 (11/29 5차, 설계 기록 189번 — level/office.js cabinet). 처음(188번)엔 문짝·서랍·손잡이·위판을 얇은 상자 수백 개로 붙여
+//  노트북에서 그림자·장면 패스가 1.5~1.8배로 늘었음 → 상자 하나 + 이 무늬로 (180번 컨테이너 골판과 같은 방법). 반환 (선 세기, 밝기 배율)
+//  m = 재질 번호 14~17 = 앞면 방향 +x · −x · +z · −z. 앞면만: 문 이음매(약 0.6 m마다), 아래 걸레받이 선,
+//  낮은 장(1.2 m 이하)은 서랍 줄 + 위판 선, 손잡이는 짧은 어두운 막대(문 두 짝씩 가운데로 모이게)
+vec2 cabinetPattern(vec3 n, int m) {
+  vec3 sz = vMax - vMin, p = vW - vMin;
+  vec3 fwd = m == 14 ? vec3(1.0, 0.0, 0.0) : m == 15 ? vec3(-1.0, 0.0, 0.0) : m == 16 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 0.0, -1.0);
+  bool fx = abs(fwd.x) > 0.5;
+  float a = fx ? p.z : p.x, W = fx ? sz.z : sz.x, y = p.y, H = sz.y;
+  float wa = fwidth(a) * 1.1 + 1e-4, wy = fwidth(y) * 1.1 + 1e-4;   // 미분은 분기 전에
+  float ln = 0.0, shade = 1.0;
+  if (dot(n, fwd) > 0.5) {
+    float nd = max(1.0, floor(W / 0.6 + 0.5)), dw = W / nd, k = a / dw, j = floor(k + 0.5);
+    bool low = H <= 1.2;
+    float top = low ? H - 0.24 : H - 0.04;
+    ln = max(ln, lineAt(a, j * dw, wa) * step(0.5, j) * step(j, nd - 0.5));     // 문 이음매 (양끝은 외곽선이 그림)
+    ln = max(ln, lineAt(y, 0.08, wy));                                             // 걸레받이
+    if (low) ln = max(ln, max(lineAt(y, top, wy), lineAt(y, H - 0.03, wy)));       // 서랍 줄 · 위판
+    float di = min(floor(k), nd - 1.0), local = a - di * dw;
+    float edge = nd < 1.5 ? local : (mod(di, 2.0) < 0.5 ? dw - local : local);    // 손잡이 쪽 문 가장자리까지
+    float hy = low ? top - 0.12 : H * 0.55;
+    shade = mix(1.0, 0.72, step(abs(edge - 0.07), 0.012) * step(abs(y - hy), low ? 0.05 : 0.09));
+  }
+  return vec2(ln, shade);
+}
 // 물류 창고 소품 무늬 (11/29, 설계 기록 180번 — level/warehouse.js). 반환은 containerPattern과 같이 (선 세기, 밝기 배율)
 float hash12(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 //  팔레트 화물: 아래 15 cm = 팔레트(위·아래 판, 받침 블록 3개, 그 사이 포크 구멍은 어둡게), 위 = 상자 2단(이음매 선·테이프 띠).
@@ -237,7 +262,7 @@ void main() {
   redAmt = clamp(redAmt, 0.0, 1.0);
 
   vec3 col;
-  if (vMat == 0 || vMat >= 5) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율 / 7~9 = 컨테이너 무늬 / 10~12 = 창고 소품 무늬
+  if (vMat == 0 || vMat >= 5) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율 / 7~9 = 컨테이너 무늬 / 10~12 = 창고 소품 무늬 / 13 = 에어 샤워 회색 칠 / 14~17 = 수납장 무늬
     vec3 alb = vMat == 6 ? vec3(0.6, 0.6, 0.58) : vec3(0.95);
     if (vMat == 13) alb = vec3(0.44);   // 에어 샤워 칸 회색 칠 (11/29 2차: 세로 결 = '텍스처'라 흰색·회색·검정·빨강만 쓰는 화면 언어와 어긋나 단색으로)
     vec2 pat = vec2(0.0, 1.0);
@@ -245,6 +270,7 @@ void main() {
     else if (vMat == 10) pat = palletPattern(n);
     else if (vMat == 11) pat = dockPattern(n);
     else if (vMat == 12) pat = shutterPattern(n);
+    else if (vMat >= 14 && vMat <= 17) pat = cabinetPattern(n, vMat);
     alb *= pat.y;
     if (vMat == 0) {
       vec2 q = abs(n.y) > 0.5 ? vW.xz : (abs(n.x) > 0.5 ? vW.zy : vW.xy);
