@@ -33,7 +33,8 @@ export class Menu {
       const a = act(e);
       if (a === 'new') this.onNew();
       if (a === 'continue') this.onContinue();
-      if (a === 'lab') this.showLab();
+      // 실험실: 방이 하나면(배포 판 = TEST 01만) 바로 그 방으로, 개발 모드처럼 여럿이면 목록 (11/30 본인)
+      if (a === 'lab') { if (this.labs.length === 1) this.onLab(this.labs[0]); else this.showLab(); }
       if (a === 'options') this.showOptions('menu');
     });
     // 실험실 방 목록: 데이터에서 만듦 (방을 늘리면 여기는 고칠 필요 없음)
@@ -100,7 +101,7 @@ export class Menu {
   }
   /** 메뉴·일시 정지 아래 조작 요약 · 실험실 목록 · 이어하기 안내 (언어·키가 바뀔 때마다) */
   renderHelp() {
-    for (const id of ['menuHelp', 'pauseHelp']) { const el = $(id); if (el) el.innerHTML = helpHTML(); }
+    for (const id of ['pauseHelp']) { const el = $(id); if (el) el.innerHTML = helpHTML(); }
     this.renderLabs?.();
     const cont = this.menu.querySelector('[data-act="continue"]'); if (cont) cont.title = cont.disabled ? L('저장된 진행이 없습니다', 'No saved progress') : '';
   }

@@ -150,7 +150,7 @@ export class Hud {
     document.body.classList.toggle('cam', !!vw);
     if (vw) {
       setHTML(e.rec, `<i></i>${esc(vw.t.name)} · ${L('시점 보기', 'CAMERA VIEW')}`);
-      setText(e.ts, L(`남은 ${Math.max(0, vw.left).toFixed(1)}초`, `${Math.max(0, vw.left).toFixed(1)} s left`));
+      setText(e.ts, vw.lab ? '실험실 관제 카메라 · 조정 콘솔을 닫으면 내 시점으로' : L(`남은 ${Math.max(0, vw.left).toFixed(1)}초`, `${Math.max(0, vw.left).toFixed(1)} s left`));
       // 게이지는 숨기므로 내 몸이 감시에 걸리면 여기 경고 (보는 동안에도 세상은 해킹 모드 속도로 흐름)
       setHTML(e.camHint, (run.expo > 0.01 ? `<b class="warn">⚠ ${L('내 몸 노출', 'Body exposed')} ${Math.round(run.expo * 100)}%</b> · ` : '')
         + `${kbdRaw(L('마우스', 'Mouse'))} ${L('카메라 돌리기', 'turn camera')} · ${kbd('interact')} / ${kbd('hack')} ${L('끝', 'exit')}`);

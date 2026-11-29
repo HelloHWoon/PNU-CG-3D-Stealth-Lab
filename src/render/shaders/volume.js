@@ -18,6 +18,7 @@ uniform vec3 uCamPos;
 uniform float uVolK;
 uniform int uSteps;              // 빛 하나의 원뿔 구간당 표본 수
 uniform int uSkip;               // 지금 보고 있는 카메라 자신의 빛은 빼기 (렌즈 바로 앞 안개가 화면을 덮음)
+uniform float uJitter;           // 1 = 표본 위치를 화소마다 흔듦(줄무늬 → 잡음), 0 = 모든 화소 같은 위치 (실험실 비교, 11/30)
 uniform float uFloorClip;        // 1 = 바닥 높이(y = 0)에서 광선을 자름 — 빈 공간·생성 연출처럼 깊이 버퍼에 바닥이 아직 없을 때 (11/30 본인: 빛이 바닥을 뚫고 계속 내려감)
 ${VIEWPOS}
 
@@ -62,7 +63,7 @@ void main() {
   vec3 rd = wp - uCamPos; float tmax = min(length(rd), 30.0); rd /= max(length(rd), 1e-4);
   if (uFloorClip > 0.5 && rd.y < -1e-4) tmax = min(tmax, max(0.0, -uCamPos.y / rd.y));   // 광선–평면(y = 0) 교차
   // [REF] 인터리브드 그래디언트 노이즈: Jorge Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014). 식 그대로 사용
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float jit = uJitter > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) : 0.5;
   vec3 acc = vec3(0.0);
   for (int i = 0; i < NL; i++) {
     if (uLInt[i] <= 0.0 || i == uSkip) continue;

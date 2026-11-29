@@ -73,7 +73,7 @@ export class Pipeline {
       uLVP: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Matrix4()) },
       uShadow0: { value: this.shadowRTs[0].depthTexture }, uShadow1: { value: this.shadowRTs[1].depthTexture }, uShadow2: { value: this.shadowRTs[2].depthTexture },
       uShadow3: { value: this.shadowRTs[3].depthTexture }, uShadow4: { value: this.shadowRTs[4].depthTexture },
-      uShadowTexel: { value: 1 / S.spotSize }, uSpotBias: { value: S.spotBias }, uLRange: { value: new Array(MAX_LIGHTS).fill(26) },
+      uShadowTexel: { value: 1 / S.spotSize }, uSpotBias: { value: S.spotBias }, uPcf: { value: 1 }, uLRange: { value: new Array(MAX_LIGHTS).fill(26) },
     });
     // 장면 재질 (모든 메시가 이 하나를 공유, 재질 차이는 정점 속성 aMat)
     this.worldMat = mat(worldVert, worldFrag, {
@@ -95,7 +95,7 @@ export class Pipeline {
     this.voidColor = new THREE.Color(0.5, 0.53, 0.57);   // 빈 공간(HDR 값, 노출·ACES 뒤 옅은 푸른 회색 — 흰 면과 구분되게 조금 어둡게)
     this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2),
       mat(gridVert, gridFrag, { uniforms: { uVoid: { value: new THREE.Vector3(0.5, 0.53, 0.57) }, uCamPos: { value: new THREE.Vector3() },
-        ...Object.fromEntries(Object.entries(this.worldMat.uniforms).filter(([k]) => /^(uL|uShadow|uSpotBias|uTime)/.test(k))) } }));   // 감시 빛 균일 변수는 장면 재질과 같은 객체(11/30 격자 바닥의 빛 웅덩이)
+        ...Object.fromEntries(Object.entries(this.worldMat.uniforms).filter(([k]) => /^(uL|uShadow|uSpotBias|uPcf|uTime)/.test(k))) } }));   // 감시 빛 균일 변수는 장면 재질과 같은 객체(11/30 격자 바닥의 빛 웅덩이)
     this.gridMesh.position.y = -0.005; this.gridMesh.frustumCulled = false;
     this.depthBuildMat = mat(depthBuildVert, depthBuildFrag, { uniforms: BU }); this.depthBuildMat.colorWrite = false;
     // 해킹 모드가 다 켜졌을 때의 장면 패스 (11/27 본인 측정: 해킹 모드에서 고정 카메라 쪽을 보면 평균 50.9 fps — 장면 5.95 ms)
@@ -118,7 +118,7 @@ export class Pipeline {
       uKernel: { value: kernel }, uRadius: { value: CONFIG.ssao.radius }, uPower: { value: CONFIG.ssao.power } });
     this.blurMat = fs(blur4Frag, { tIn: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.volMat = fs(volumeFrag, { ...lightUniforms(), tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
-      uCamPos: { value: new THREE.Vector3() }, uVolK: { value: CONFIG.volume.density }, uSteps: { value: CONFIG.volume.steps }, uSkip: { value: -1 }, uFloorClip: { value: 0 }, uTime: { value: 0 } });
+      uCamPos: { value: new THREE.Vector3() }, uVolK: { value: CONFIG.volume.density }, uSteps: { value: CONFIG.volume.steps }, uSkip: { value: -1 }, uFloorClip: { value: 0 }, uJitter: { value: 1 }, uTime: { value: 0 } });
     this.lightU.push(this.volMat.uniforms);
     this.compMat = fs(compositeFrag, { tHDR: { value: null }, tVol: { value: null }, uVolTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() },
       uCCTV: { value: 0 }, uAlarm: { value: 0 }, uNoiseT: { value: 0 }, uTimeScale: { value: 1 }, uExposure: { value: CONFIG.render.exposure },
@@ -442,5 +442,19 @@ export class Pipeline {
     this.fs(hack > 0 ? this.compHackMat : dth ? this.compDeathMat : (view.glitch || 0) > 0 ? this.compBuildMat : this.compMat, null);
     t.end();
     for (let i = 0; i < MAX_LIGHTS; i++) for (const u of this.lightU) u.uLInt.value[i] = this._keepInt[i];   // 빛 컬링으로 0으로 둔 세기 되돌림
+    // 7) 실험실 원리 표시 (11/30, lab/principles.js): 합성이 끝난 화면 위에 선(원뿔·광선·표본점)을 깊이 검사 없이 — 장면 패스와 그림자 맵에는 들어가지 않음
+    if (this.overlay?.children.length) { r.setRenderTarget(null); r.render(this.overlay, cam); }
+  }
+  /** 감시 빛 그림자 맵 한 변 바꾸기 (실험실 조정 콘솔, 11/30): 렌더 타깃을 새로 만들고 균일 변수(텍스처·텍셀 크기)를 바꿔 끼움 */
+  setShadowSize(size) {
+    const r = this.r;
+    this.shadowRTs.forEach((old, i) => {
+      const rt = depthTarget(size); r.setRenderTarget(rt); r.clear();   // 한 번 지워 '비교용 깊이 텍스처'로 만들어 둠 (생성자와 같은 이유)
+      this.shadowRTs[i] = rt;
+      for (const u of this.lightU) u[`uShadow${i}`].value = rt.depthTexture;
+      old.dispose();
+    });
+    for (const u of this.lightU) u.uShadowTexel.value = 1 / size;
+    r.setRenderTarget(null); this.shadowSize = size;
   }
 }

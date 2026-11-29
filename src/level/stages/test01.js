@@ -4,6 +4,34 @@
 import { MAT, W, laserDoor, terminalAt } from '../kit.js';
 
 const T1 = terminalAt('단말기 T-1', -5.8, -2.0, { opens: 'exit' });
+
+// ---- 실험실 장치 (11/30 본인: 원리 보기 = 교탁에 펼친 책, 수치 조절 = 조작 기계 / 다가가서 E) ----
+//  자리: 120초 동안 어떤 감시 빛도 닿지 않는 곳(시작 자리 근처, 헤드리스로 확인 — 설계 기록 199번). 빛이 안 닿으니 화면에 그림자가 생기지 않고,
+//  상자 몇 개뿐이라 그림자 맵·장면 패스 비용도 거의 없음. 몸체 = 흰 무광(W), 손댈 수 있는 곳 = 청록(세계 색 규칙: 조작 가능 = 청록)
+//  kind 'book' / 'console' = 문을 열지 않는 상호작용(opens 없음) → 해킹 모드 스캔 대상·진행 목표에서 빠짐
+function lectern(x, z) {   // 원리 노트: 교탁 + 펼친 책 (화면 쪽 = −x, 플레이어는 x−1 m 쯤에서 봄)
+  const props = [
+    [[x + 0.05, 0.5, z], [0.16, 0.5, 0.22], W, 0.02],          // 기둥
+    [[x, 1.04, z], [0.3, 0.04, 0.38], W, 0.01],                // 윗판
+    [[x - 0.01, 1.088, z], [0.22, 0.008, 0.34], MAT.BLACK, 0], // 책 표지
+    [[x - 0.01, 1.102, z - 0.165], [0.2, 0.008, 0.16], W, 0],   // 왼쪽 면
+    [[x - 0.01, 1.102, z + 0.165], [0.2, 0.008, 0.16], W, 0],   // 오른쪽 면
+  ];
+  const decals = [[[x - 0.01, 1.112, z + 0.04], [0.16, 0.003, 0.012], MAT.CYAN]];   // 책갈피 끈 (청록 = 손댈 수 있음)
+  return { props, decals, terminal: { name: '원리 노트', short: '원리 노트', kind: 'book', pos: [x - 0.3, 1.0, z], face: [-1, 0, 0], aimY: 1.1, range: 2.2, opens: null,
+    boxes: props.slice(1).map(([c, h]) => [c, h]) } };
+}
+function labConsole(x, z) {   // 조정 콘솔: 낮은 조작대 (화면 쪽 = +z, 플레이어는 z+1 m 쯤에서 방을 내려다보며 조작)
+  const props = [
+    [[x, 0.44, z], [0.62, 0.44, 0.3], W, 0.02],                 // 몸체
+    [[x, 0.91, z + 0.02], [0.64, 0.03, 0.34], MAT.BLACK, 0.01],  // 조작판
+    ...[-0.42, -0.3, 0.3, 0.42].map(dx => [[x + dx, 0.96, z + 0.22], [0.035, 0.025, 0.035], MAT.BLACK, 0]),   // 손잡이 4개
+  ];
+  const decals = [[[x, 0.942, z - 0.02], [0.22, 0.003, 0.16], MAT.CYAN], [[x + 0.36, 0.942, z - 0.08], [0.1, 0.003, 0.06], MAT.CYAN]];   // 화면 2개
+  return { props, decals, terminal: { name: '조정 콘솔', short: '조정 콘솔', kind: 'console', pos: [x, 1.0, z + 0.38], face: [0, 0, 1], aimY: 0.95, range: 2.2, opens: null,
+    boxes: props.slice(0, 2).map(([c, h]) => [c, h]) } };
+}
+const BOOK = lectern(8.35, 3.6), DESK = labConsole(5.8, 4.4);
 const EX = laserDoor('exit', '출구 레이저', 7, [-2.2, -0.4]);
 
 export const TEST01 = {
@@ -39,13 +67,16 @@ export const TEST01 = {
     [[3.0, 0.5, 2.8], [0.5, 0.5, 0.5], W, 0.03],
     [[-6.5, 0.5, 5.0], [0.7, 0.5, 0.5], W, 0.03],
     [[2.4, 0.9, -4.6], [1.1, 0.9, 0.3], W, 0.03],      // 뒷벽 앞 가림막
-    ...T1.props, ...EX.props,
+    ...T1.props, ...EX.props, ...BOOK.props, ...DESK.props,
   ],
-  decals: [...T1.decals],
-  terminals: [T1.terminal],
+  decals: [...T1.decals, ...BOOK.decals, ...DESK.decals],
+  terminals: [T1.terminal, BOOK.terminal, DESK.terminal],
   doors: [EX.door],
   exit: { door: 'exit', box: [[-1.3, 1.5, -8.6], [1.2, 2.0, 1.15]] },   // 출구 복도 (문을 지나 0.45 m)
-  start: { x: 6.6, z: 5.4, yaw: 51.2, pitch: -4.6 },   // 상자 무리 쪽을 봄
+  start: { x: 6.7, z: 5.9, yaw: 8, pitch: -9 },   // 11/30: 조정 콘솔(앞)과 원리 노트(오른쪽 앞)가 함께 보이게 (전: 상자 무리 쪽)
+  // 연기 시연 (11/30): 오른쪽 벽 노즐 → 조정 콘솔의 '연기 뿜기'. 3스테이지 에어 샤워와 같은 입자(render/smoke.js) — 빛이 안 닿는 자리
+  smokeDemo: { nozzles: [0.5, 0.9, 1.3, 1.7].flatMap((y, i) => [0.9, 1.7].map(z => ({ pos: [8.92, y, z], dir: [-1, -0.15, (i % 2 ? 0.15 : -0.15)] }))),
+    smoke: { min: [6.9, 0.05, 0.2], max: [8.98, 2.6, 2.4] } },
   // 감시 카메라. kind 'spot' = 빛을 내는 감시 카메라(빛 = 감시 범위), 'view' = 보기만 하는 카메라
   cameras: [
     { name: 'CAM-01', kind: 'spot', pos: [-8.75, 3.7, 2.4], aim: [-3.5, 0, -1.5], sweep: 26, period: 9, inner: 10, outer: 13, intensity: 95 },

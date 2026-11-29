@@ -33,6 +33,10 @@ import { Director } from './dialogue/director.js';
 import { isKey } from './input/keymap.js';
 import { L, tr, onLang } from './i18n.js';
 import { MAT } from './render/mat.js';
+import { photoWarning } from './ui/photoWarn.js';
+import { makeParams } from './lab/params.js';
+import { Principles } from './lab/principles.js';
+import { LabUI } from './lab/labUi.js';
 const MAT_INK = MAT.BLACK;   // 화이트보드 숫자 (검은 마커)
 
 // ---------------- 렌더러·장면 ----------------
@@ -117,6 +121,11 @@ let screen = 'loading';
 const intro = new StageIntro();   // 시험실 생성 연출 (시작 2초 / 재시작 0.9초)
 let perfOn = false;
 const bench = new Bench();
+// 실험실 (11/30): 원리 노트(교탁) · 조정 콘솔(조작 기계) — 다가가서 E. 수치 목록·원리 표시·두 화면 (lab/)
+const labParams = makeParams({ pipe, run, devices: () => devices });
+const principles = new Principles(pipe, renderer);
+const labUi = new LabUI({ run, params: labParams, principles, bench, settingLabel: () => settingLabel(), fps: () => fps, gpu: () => (pipe.timer.ext ? pipe.timer.perFrame(fps) : null),
+  getView: () => devices.cams.find(c => c.def.kind === 'view'), onClose: () => { if (screen === 'game' && run.started) player.lock(); } });
 // 성능 표시(F3) 중에만 쓰는 비교 키: 값을 바꿔 가며 GPU 시간을 재기 위함
 const CYCLE = { scale: [1, 0.85, 0.7], msaa: [4, 2, 0], volScale: [0.5, 0.25], volSteps: [12, 8, 16] };
 const next = (arr, v) => arr[(arr.indexOf(v) + 1) % arr.length];
@@ -126,6 +135,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code) || isKey(e.code, 'hack') || isKey(e.code, 'jump')) e.preventDefault();
   if (menu.capturing) return;   // 옵션의 조작 설정에서 새 키를 받는 중
+  if (labUi.isOpen) { if (e.code === 'Escape' || isKey(e.code, 'interact') || isKey(e.code, 'hack')) labUi.close(); return; }   // 실험실 화면(원리 노트·조정 콘솔)이 열린 동안
   if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
   if (run.tut && isKey(e.code, 'jump')) { director.skipTut(run); return; }   // 건너뛰기 = 점프 키   // 빈 공간 튜토리얼 건너뛰기 (시작 0.5초 뒤부터)
   // 연출 중에는 모든 게임 키 무시 — 건너뛰기 없음 (11/28 본인 요청: 이동·앉기·점프 등 아무 키나 누르면 연출이 건너뛰어지던 것)
@@ -182,7 +192,7 @@ document.getElementById('over').addEventListener('click', (e) => {
 });
 // 화면 클릭: 게임 중 마우스 잠금이 풀려 있으면 다시 잠금 (시작은 메뉴의 버튼으로만)
 //  1인칭·해킹 모드에서만 (11/28 버그: 통과 화면에서 버튼 말고 배경을 클릭하면 'over'만 빼던 조건에 걸려 잠기면서 마우스가 사라졌음)
-renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && (run.mode === 'fp' || run.mode === 'hack')) player.lock(); });
+renderer.domElement.addEventListener('click', () => { if (labUi.isOpen) { if (labUi.kind === 'console') labUi.close(); return; } if (screen === 'game' && run.started && !menu.visible && (run.mode === 'fp' || run.mode === 'hack')) player.lock(); });
 // 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청, sfx/ui_click.ogg)
 document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button, #report button, #report a')) sound.play('click'); });
 // 버튼에 마우스를 올리는 소리 (11/27 본인 요청, sfx/ui_hover.ogg): 버튼에 들어올 때 한 번(버튼 안 글자 사이를 움직일 때는 안 남), 누를 수 없는 버튼은 없음, 40 ms 안에 겹치지 않게
@@ -210,6 +220,7 @@ async function playStage(def, { saved = null, lab = false, tutorial = false, ses
   director.resetStage(); hud.report.hide();   // 11/29 버그: 보고서 → 다음 시험실에서 보고서가 남아 있었음
   await loadStage(def);
   run.lab = lab;
+  if (lab) labParams.snapshot();   // 실험실: 지금 값(옵션 그래픽 품질 등)을 기억 → 나가면 되돌림 (lab/params.js)
   run.after = lab ? '실험실로' : nextStage(def) ? '다음 시험실' : '메인 화면으로';
   run.afterLabel = lab ? L('실험실로', 'Back to lab') : nextStage(def) ? L('다음 시험실', 'Next test') : L('메인 화면으로', 'Main menu');   // 결과 보고서 버튼
   run.final = !lab && !nextStage(def);   // 캠페인 마지막 → 결과 보고서에 스테이지별 요약
@@ -229,7 +240,7 @@ async function afterClear() {
   if (nx) { await playStage(nx, { saved: { detections: run.detections } }); return; }   // run.session은 그대로 이어 감
   const lab = run.lab;
   paused = false; await enterMainMenu();
-  if (lab) menu.showLab();
+  if (lab && menu.labs.length > 1) menu.showLab();
 }
 /** 이어하기: 저장된 스테이지 id가 캠페인에 없으면(지운 스테이지·옛 저장) 첫 스테이지부터 */
 function continueGame() {
@@ -247,12 +258,13 @@ const menu = new Menu({
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
   onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); menu.note(L('재시작 — 마우스를 잠그는 중…', 'Restarting — locking the mouse…')); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
-  onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab) menu.showLab(); },
+  onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab && menu.labs.length > 1) menu.showLab(); },
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run, sound }); },
 });
 document.addEventListener('pointerlockchange', () => {
   if (screen !== 'game') return;   // 로딩·메인 메뉴에서는 잠금 변화로 메뉴를 여닫지 않음 (시작 직후 처리는 playStage)
   if (player.locked) { if (paused || menu.visible) { menu.close(); paused = false; } return; }
+  if (labUi.isOpen) return;   // 실험실 화면을 열며 일부러 푼 잠금
   // 잠금이 풀림: 게임 중이면 일시 정지. 게임 오버·통과 화면은 일부러 푼 것이라 제외
   //  (11/27 버그: 통과 화면에서 Alt+Tab → 일시 정지 창이 어두운 막 뒤에 열려 보이지 않고, 메뉴가 열려 있어 Enter·R이 무시됨)
   if (run.started && !['over', 'dead', 'clear'].includes(run.mode)) openPause();
@@ -281,6 +293,7 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
  */
 async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
   const t0 = performance.now();
+  labUi.leave();   // 실험실에서 바꾼 값 되돌림 · 원리 표시 끔 (실험실을 다시 불러와도 처음 값으로)
   screen = 'loading'; loading.show(); loading.set(0.04, true);
   await nextFrame(); await nextFrame();
   buildStage(def); loading.set(0.35); await nextFrame();
@@ -339,17 +352,18 @@ async function enterMainMenu({ warm = false } = {}) {
   screen = 'menu';
   menu.open({ hasSave: !!loadProgress() });
 }
-enterMainMenu({ warm: true });
+// 처음 실행이면 광과민성 경고 (11/30) — 메인 화면이 뜬 뒤 그 위에
+enterMainMenu({ warm: true }).then(() => photoWarning((protect) => { if (protect) { settings.safeFlash = true; saveSettings(settings); applySettings(settings, { pipe, player, run, sound }); menu.renderOptions(); } }));
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 60;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;   // 음수 dt 방지(첫 rAF 시각이 앞설 수 있음)
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   if (screen === 'menu') stepMenu(dt);
-  else if (screen === 'game' && !paused) {
+  else if (screen === 'game' && !paused && !labUi.frozen) {
     step(dt);
     if (run.started && run.detections !== savedDet) save();   // 발각 횟수가 바뀌면 진행 저장
-  } else if (screen === 'game' && paused) {
+  } else if (screen === 'game') {   // 일시 정지 또는 원리 노트를 펼침
     // 일시 정지: 세상은 멈춘 채 마지막 장면을 다시 그림 (11/29 버그: Alt+Tab·창 크기 변경 뒤 일시 정지 화면 뒤가 하얗게 변함)
     //  원인: 일시 정지 중에는 그리지 않아 화면이 '마지막으로 보낸 그림'에 기대고 있었음 — 창이 가려지면 브라우저가 그 그림을 버리고,
     //  크기 변경은 캔버스를 지움 → 빈 캔버스 뒤의 페이지 배경(#dcdcdc)이 보임. 사건 직후 1초는 매 프레임, 그 밖에는 초당 4번만(전력 절약)
@@ -361,10 +375,12 @@ function frame(now) {
     }
     redrawT -= dt;
   }
-  sound.update(dt, run, player, screen === 'game' && !paused && !intro.active, screen === 'game' && !paused ? intro : null);
+  const frozen = paused || labUi.frozen;
+  labUi.update(dt);
+  sound.update(dt, run, player, screen === 'game' && !frozen && !intro.active, screen === 'game' && !frozen ? intro : null);
   // 대사 음성: 일시 정지면 멈춘 곳에서 멈추고, 풀리면 그 자리부터 (메인 화면으로 나가면 director.resetStage가 끊음)
-  if (screen === 'game' && paused) radio.pause(); else radio.resume();
-  if (screen === 'game') director.update(dt, run, { playing: !paused, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef), intro: intro.active });
+  if (screen === 'game' && frozen) radio.pause(); else radio.resume();
+  if (screen === 'game') director.update(dt, run, { playing: !frozen, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef), intro: intro.active });
   document.body.classList.toggle('intro', intro.active && screen === 'game');
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
@@ -477,6 +493,7 @@ function step(dt) {
   if (intro.active) { stepIntro(dt); return; }
   devices.tutCam = !!run.tut?.camOn;   // 튜토리얼 시범 카메라가 나타났는가 (devices.update가 몸체를 보임)
   lastLights = run.update(dt, fpCam);
+  if (run.labReq) { const k = run.labReq; run.labReq = null; if (run.lab) labUi.open(k); }   // 실험실 장치에 E
   if (run.tut) lastLights = lastLights.map(l => (l.src.def.tutOnly ? (run.tut.camK > 0 ? { ...l, intensity: l.intensity * run.tut.camK } : { ...l, on: false }) : l));   // 나타나며 빛도 서서히
   syncStageExtras();
   robot.update(player, clock.real, run.mode === 'dead' || run.mode === 'over' ? run.death : null, { v: run.hack.capacity, max: run.hack.max });
@@ -494,10 +511,12 @@ function step(dt) {
     const c = run.viewing.cam, own = lastLights.findIndex(l => l.src === c);
     if (c.view.fov !== 50) { c.view.fov = 50; c.view.updateProjectionMatrix(); }   // 조금 확대 (화이트보드 글자를 읽을 수 있게)
     pipe.setLights(lastLights.map((l, i) => (i === own ? { ...l, intensity: 0 } : l)));
+    if (principles.topic) principles.clear();   // 실험실 관제 카메라 시점: 원리 선은 1인칭 기준이라 숨김
     draw(c.view, { covMask: null, cctv: true, hatchOwn: own, alarm: 0, timeScale: clock.scale, hack: 0, burst: run.burst, wave: 0, origin: c.def.pos, death: null, noTargets: true });
     return;
   }
   pipe.setLights(lastLights);
+  if (run.lab) { principles.fps = fps; principles.update(dt, run, lastLights, fpCam, player); } else if (principles.topic) principles.setTopic(null);   // 실험실 원리 표시 (빛 시점 카메라가 갱신된 뒤)
   // 해킹 모드: 분석한 장치의 감시 범위·원뿔 윤곽선
   const cov = run.hackMix > 0 ? run.coverageInfo(lastLights) : null;
   if (cov) hackLines.update(lastLights, cov, run.lightColliders());
@@ -549,7 +568,7 @@ window.__sim = {
   setPaused: (v) => { if (v) openPause(); else { paused = false; menu.close(); } },
   afterClear, menu, get doors() { return doors; }, get elevator() { return elevator; }, get stageDef() { return stageDef; }, get terms() { return terms; },
   loadStage, enterMainMenu,
-  get intro() { return intro; }, sound, radio, director,
+  get intro() { return intro; }, sound, radio, director, principles, labUi, labParams,
   restartForTest: (fromDeath = false) => beginRestartIntro(fromDeath, () => fromDeath ? run.restart(true) : run.restartStage(true)),
   toggleHack: () => run.toggleHack(),
   setPlayer: (x, z, yaw, pitch = 0) => player.place(x, z, yaw, pitch),

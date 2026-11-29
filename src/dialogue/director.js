@@ -30,7 +30,7 @@ const TUT = [
   { say: 'V5', early: true, tab: true },
   { act: 'tab' },
   { until: (r) => r.mode === 'hack' || r.hackMix > 0.5, nagAfter: 6, nag: 'V5b' },
-  { say: 'V6' }, { say: 'V7' },
+  { say: 'V6' }, { say: 'V7', look: true },
   { until: (r) => r.devices.targets().some(t => t.dev.analyzed), nagAfter: 8, nag: 'V7b', hint: 'scan' },
   { say: 'V8' }, { say: 'V9' },
   { act: 'end' },
@@ -103,7 +103,7 @@ export class Director {
         const next = () => { T.waiting = false; T.i++; };
         // V5 차례에 이미 해킹 모드를 켰으면 (성질 급한 로봇) V5 대신 XP6 → XP6r
         if (s.early && run.hackUsedOnce) { this.radio.say('XP6', { onStart: () => { run.tut.tabShown = true; } }); this.radio.say('XP6r', { onEnd: next }); return; }
-        this.radio.say(s.say, { wait: s.wait ?? 0, onStart: s.tab ? () => { run.tut.tabShown = true; } : null, onEnd: next });
+        this.radio.say(s.say, { wait: s.wait ?? 0, onStart: s.tab ? () => { run.tut.tabShown = true; } : s.look ? () => { run.tut.lookOk = true; } : null, onEnd: next });
         return;
       }
       if (s.act === 'showCam') { run.tut.camOn = true; T.i++; continue; }
@@ -303,8 +303,8 @@ export class Director {
   /** 잡담: 아슬아슬(X6, 스테이지당 2번) · 엘리베이터 안 탐(XP1) · 가만히 있음(XP2) · 해킹 모드 오래(XH4) */
   watchChat(dt, run, id) {
     const P = run.player;
-    // 노출 게이지 70% 넘었다가 들키지 않고 0 근처로
-    if (run.expo >= 0.7) this.peak = true;
+    // 노출 게이지 90% 넘었다가 들키지 않고 0 근처로 (11/30 본인: 70 %는 너무 자주 나옴)
+    if (run.expo >= 0.9) this.peak = true;
     else if (this.peak && run.expo < 0.02) { this.peak = false; if (this.closeN < 2 && this.chat('X6', run, { repeat: true })) this.closeN++; }
     // 엘리베이터 출구가 열렸는데 30초 동안 안 탐
     if (run.elevator?.active && run.exitOpen()) { this.elevWait += dt; if (this.elevWait >= 30) this.chat('XP1', run); } else this.elevWait = 0;

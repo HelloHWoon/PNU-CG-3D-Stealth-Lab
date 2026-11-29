@@ -178,6 +178,8 @@ export class TestRun {
       this.events.push({ type: 'pickup', name: T.short });
       return;
     }
+    // 실험실 장치 (11/30): 원리 노트·조정 콘솔 — 규칙은 '무엇을 열어 달라'만 남기고, 화면은 main.js(lab/labUi.js)가 엶
+    if (T.kind === 'book' || T.kind === 'console') { this.labReq = T.kind; this.cue('click'); return; }
     if (!T.opens) return;
     if (T.kind === 'reader' && !this.items.has(T.item) && !this.doors.isOpen(T.opens)) {
       this.cue('deny'); this.talk('readerDenied'); this.say(lang(`${T.short}: ${this.itemName(T.item)} 필요`, `${tr(T.short)}: ${tr(this.itemName(T.item))} required`)); return;
@@ -395,8 +397,8 @@ export class TestRun {
     }
     if (this.mode === 'clear' && this.elev) { this.stepElevator(dt); return this.devices.lights(this.clock.world); }
     // 결정 D5(11/26 변경): 해킹 모드에서도 이동 — 속도는 세상 시간 배율만큼. 키패드 입력·시점 보기 중에는 몸이 멈춤(11/29)
-    P.canMove = this.mode !== 'clear' && this.started && !this.keypad && !this.viewing && !this.tut;   // 튜토리얼: 몸은 멈춤, 시점·Tab만
-    P.canLook = this.mode !== 'clear' && !(this.tut && !this.hackUsedOnce);   // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기). 시점 보기 중에는 마우스가 카메라를 돌림
+    P.canMove = this.mode !== 'clear' && this.started && !this.keypad && !this.viewing && !this.tut && !this.labBusy;   // labBusy = 실험실 원리 노트·조정 콘솔 화면을 연 동안   // 튜토리얼: 몸은 멈춤, 시점·Tab만
+    P.canLook = this.mode !== 'clear' && !(this.tut && !this.tut.lookOk);   // 튜토리얼: V7('카메라를 잠깐 바라봐')부터 시점이 풀림 (11/30 본인 — 전에는 해킹 모드를 켜면 바로)   // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기). 시점 보기 중에는 마우스가 카메라를 돌림
     //  빈 공간 튜토리얼: 해킹 모드를 처음 켤 때까지 시점 고정 (11/29 본인 요청 — 시범 카메라가 화면 위쪽 가운데에 보이는 시작 시점 그대로)
     P.update(dt, this.clock.scale);                     // 몸(이동·앉기·중력)은 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
     if (this.viewing) this.stepView(dt);
@@ -427,7 +429,8 @@ export class TestRun {
       lights.forEach((L, i) => {
         const a = seen[i], e = this.expoBy[i] ?? 0;
         this.riseT[i] = a > D.minSeen ? (this.riseT[i] ?? 0) + dt : 0;   // 경고음(노출 게이지가 오르는 소리)이 이어진 실제 시간
-        const n = a > D.minSeen ? Math.min(1, e + wdt * D.rise * (D.riseBase + a)) : Math.max(0, e - wdt * D.fall);
+        let n = a > D.minSeen ? Math.min(1, e + wdt * D.rise * (D.riseBase + a)) : Math.max(0, e - wdt * D.fall);
+        if (this.noDetect) n = Math.min(n, 0.95);   // 실험실 '발각 끄기'(11/30 조정 콘솔): 게이지는 그대로 보이되 가득 차지 않음
         this.expoBy[i] = n;
         if (n >= 1 && full < 0) full = i;
         if (n > top) top = n;

@@ -72,7 +72,7 @@ void main() {
     if (uLInt[i] <= 0.0) continue;
     vec3 L; float d; float cone = coneOf(i, vW, L, d);
     if (cone <= 0.0) continue;
-    float vis = cone * spotShadow(i, vW + vec3(0.0, 0.03, 0.0), true);
+    float vis = cone * spotShadow(i, vW + vec3(0.0, 0.03, 0.0), uPcf > 0.5);
     spots += RED * uLInt[i] * vis * max(L.y, 0.0) / (d * d);
     red = max(red, vis);
   }

@@ -47,7 +47,8 @@ export class TerminalInfo {
     const dist = cam.position.distanceTo(v), s = toScreen(v, cam);
     if (!s.front) return;
     const k = (innerHeight / 2) / (dist * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
-    const [ww, wh] = T.kind === 'pickup' ? [0.22, 0.14] : T.kind ? [0.3, 0.38] : [0.62, 0.42];   // 괄호 크기 = 실제 크기
+    const lab = T.kind === 'book' || T.kind === 'console';   // 실험실 장치 (11/30): 원리 노트·조정 콘솔
+    const [ww, wh] = T.kind === 'pickup' ? [0.22, 0.14] : lab ? [0.5, 0.3] : T.kind ? [0.3, 0.38] : [0.62, 0.42];   // 괄호 크기 = 실제 크기
     const bw = Math.max(36, ww * k), bh = Math.max(26, wh * k);
     Object.assign(this.tpBox.style, { left: px(s.x - bw / 2), top: px(s.y - bh / 2), width: px(bw), height: px(bh) });
     Object.assign(this.tpLabel.style, { left: px(s.x), top: px(s.y - bh / 2 - 14) });
@@ -59,7 +60,9 @@ export class TerminalInfo {
     // 둘째 줄: 단말기 = '단말기 T-1', 벽 패널(카드 리더·키패드) = '키패드 · 에어 샤워 입구' (기기 이름 + 위치)
     const who = T.kind ? `${esc(tr(T.short))}${T.where ? ` · ${esc(tr(T.where))}` : ''}` : `${kindName} ${esc(T.short)}`;
     const closer = L(`가까이 가서 ${kbd('interact')}`, `get closer, ${kbd('interact')}`);
-    const html = T.kind === 'pickup' ? (aim.near ? `${kbd('interact')}${L(`${esc(T.short)} 줍기`, `Pick up ${esc(tr(T.short))}`)}` : `${esc(tr(T.short))}<small>${closer}</small>`)
+    const labAct = T.kind === 'book' ? '펼쳐서 원리 보기' : '수치 조절하기';
+    const html = lab ? (aim.near ? `${kbd('interact')}${labAct}<small>${esc(T.short)}</small>` : `${labAct}<small>${esc(T.short)} · ${closer}</small>`)
+      : T.kind === 'pickup' ? (aim.near ? `${kbd('interact')}${L(`${esc(T.short)} 줍기`, `Pick up ${esc(tr(T.short))}`)}` : `${esc(tr(T.short))}<small>${closer}</small>`)
       : open ? `${esc(name)} · ${tr(vb.done)}<small>${who}</small>`
       : aim.near ? `${kbd('interact')}${act}<small>${who}${need}</small>`
       : `${act}<small>${who}${need} · ${closer}</small>`;

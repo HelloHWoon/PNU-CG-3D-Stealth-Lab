@@ -53,11 +53,7 @@
         </div>
         <div class="mnote" id="menuNote"></div>
       </div>
-      <div class="mhelp">
-        <span data-en="Red light = what a security camera sees · shadows are blind spots">빨간 빛이 닿는 곳 = 감시 카메라가 보는 곳 · 그림자는 사각지대</span><br>
-        <span id="menuHelp"></span><br>
-        <span class="dim" data-en="Goal: open doors with terminals and reach the exit unseen · look at a terminal to see what it is linked to">목표: 단말기로 문을 열고, 들키지 않고 출구로 나가기 · 단말기를 바라보면 무엇과 연결됐는지 보임</span>
-      </div>
+      <!-- 조작키 안내는 메인 화면에서 뺌 (11/30 본인) — 일시 정지 창에만 -->
     </div>
     <!-- 실험실 (11/27): 캠페인과 따로 여는 방 목록 — 나중에 수치 조절 실험 화면으로 키울 자리. 목록은 level/stages.js의 LAB -->
     <div class="menu" id="lab" hidden>
@@ -124,6 +120,10 @@
     <div id="over" hidden></div>
     <!-- 결과 보고서 (11/29): 연구원의 시험 보고서 — ui/report.js -->
     <div id="report" hidden></div>
+    <!-- 실험실 (11/30): 원리 노트(교탁 책) · 조정 콘솔 · 켜 둔 원리의 숫자 카드 (lab/) -->
+    <div id="labCard" class="ov" hidden></div>
+    <div id="labBook" hidden></div>
+    <div id="labConsole" hidden></div>
     <!-- 엘리베이터 출구: 올라가며 어두워짐 (11/27) -->
     <div id="fade" hidden></div>
     <!-- 스테이지 로딩 화면 (11/27): 검은 화면 + 맨 아래 얇은 빨간 진행 줄. 처음 켤 때부터 보이게 hidden 없이 둠 -->

@@ -252,7 +252,7 @@ void main() {
     vec3 L; float d; float cone = coneOf(i, vW, L, d);
     if (cone <= 0.0) continue;
     vec2 luv;
-    float vis = cone * spotShadowUV(i, vW + n * uNormalOffset, true, luv);
+    float vis = cone * spotShadowUV(i, vW + n * uNormalOffset, uPcf > 0.5, luv);
     float e = uLInt[i] * vis * max(dot(n, L), 0.0) / (d * d);   // 받은 빛
     spots += RED * e;
     // 물들이는 정도는 받은 빛의 양이 아니라 '감시 범위 안인가'(원뿔 × 그림자)로: 멀리 있는 카메라도 범위 전체가 진한 빨강

@@ -12,6 +12,7 @@ uniform mat4 uLVP[NL];       // 빛 시점의 투영 × 뷰 (그림자 맵을 �
 uniform sampler2DShadow uShadow0, uShadow1, uShadow2, uShadow3, uShadow4;   // 비교 샘플러: texture(s, vec3(uv, 내 깊이)) → 0(가려짐)~1(보임)
 uniform float uShadowTexel;
 uniform float uSpotBias;    // 깊이 바이어스 (config.shadow.spotBias)
+uniform float uPcf;         // 1 = 부드러운 그림자(PCF 4탭), 0 = 탭 하나 (실험실 조정 콘솔에서 비교, 11/30)
 uniform float uLRange[NL];  // 빛이 닿는 최대 거리 (부피광 구간 자르기, 판정의 range와 같음)
 const vec3 RED = vec3(1.0, 0.06, 0.04);
 
