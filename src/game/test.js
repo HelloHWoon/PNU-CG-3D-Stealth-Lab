@@ -219,11 +219,11 @@ export class TestRun {
   // ---- 키패드 (11/29): 숫자 4자리 → 맞으면 문이 열림, 틀리면 거부음 + 처음부터 ----
   keypadKey(d) {
     const k = this.keypad; if (!k) return;
-    k.entry += d; this.cue('click');
+    k.entry += d; this.cue('keypadKey');   // 숫자 하나마다 (11/29 본인: select_002)
     if (k.entry.length < 4) return;
     if (k.entry === this.password) {
       const door = this.doors.byId[k.term.opens];
-      this.doors.open(door.id); this.cue('press'); this.keypad = null;
+      this.doors.open(door.id); this.cue('keypadOk'); this.keypad = null;   // 비밀번호 맞음 (11/29 본인: question_004)
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: k.term.short, exit: false });
     } else { this.cue('deny'); this.say(`${k.term.short}: 비밀번호가 틀림`); k.entry = ''; }
   }

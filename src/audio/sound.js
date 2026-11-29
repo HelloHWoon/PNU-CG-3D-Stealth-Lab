@@ -32,6 +32,9 @@ import elevDoorUrl from './sfx/elevator_door.ogg';
 import elevRiseUrl from './sfx/elevator_rise_loop.ogg';
 import buildUrl from './sfx/stage_build_loop.ogg';
 import hoverUrl from './sfx/ui_hover.ogg';
+import keyUrl from './sfx/keypad_key.ogg';
+import okUrl from './sfx/keypad_ok.ogg';
+import airUrl from './sfx/air_shower_loop.ogg';
 import { ELEV } from '../game/test.js';
 
 // 원본 크기(RMS)가 서로 달라서 gain으로 맞춤: 대부분 −18 ~ −24 dB, detected_hacked_loop만 −7 dB(훨씬 큼)
@@ -53,6 +56,10 @@ export const SOUNDS = {
   build:    { url: buildUrl,    gain: 0.14, bus: 'ui', loop: true },        // 시작·재시작 연출의 맵 생성 ← spaceEngineLow_003
   hover:    { url: hoverUrl,    gain: 0.22, bus: 'ui' },                    // 메뉴·일시 정지·옵션·통과/게임 오버 화면 버튼에 마우스를 올릴 때 ← impactSoft_heavy_002
   //  두 반복 소리(_loop)는 detected_hacked_loop처럼 원본 5초의 끝·처음 0.6초를 섞은 4.4초 고리 — 프레임이 느려 연출이 길어져도 끊기지 않게
+  // ---- 3스테이지 (11/29, 본인이 고른 Kenney 파일) ----
+  keypadKey: { url: keyUrl, gain: 0.35, bus: 'ui' },                       // 키패드 숫자 하나 누를 때마다 ← select_002 (−16 dB)
+  keypadOk:  { url: okUrl,  gain: 0.3,  bus: 'ui' },                       // 비밀번호 맞음 ← question_004 (−10 dB로 커서 0.3배)
+  air:       { url: airUrl, gain: 0.42, bus: 'world', loop: true },        // 에어 샤워 분사 (본인 요청 '피치 올려서': 재생 속도 1.35배 ≈ 5반음) ← thrusterFire_004, 4.4초 고리
 };
 
 const STEP = {                 // 발소리: 걸은 거리(보폭)마다 한 번 → 해킹 모드에서는 몸이 느려 저절로 띄엄띄엄
@@ -165,6 +172,15 @@ export class Sound {
     this.updateScan(run, playing);
     this.updateRise(run, t);
     this.updateBuild(intro, t);
+    this.updateAir(run, t);
+  }
+  /** 에어 샤워 분사: 소독 연기가 뿜어지는 동안(run.smoke, 분사가 멈추기 전) 반복 — 0.15초에 커지고 분사가 멈추면 0.6초에 걸쳐 작아짐.
+   *  해킹 모드에서는 연기처럼 느려지게 재생 속도 1.35 → 0.8배 (세상 소리 고음 깎기는 world 채널이 함께 함) */
+  updateAir(run, t) {
+    const S = run.smoke, on = !!S && S.emitEnd > 1e8;
+    if (!on) { if (this.airH) { this.fadeOut(this.airH, 0.6); this.airH = null; } return; }
+    if (!this.airH) { this.airH = this.play('air', { rate: 1.35, gain: 0 }); if (!this.airH) return; this.airH.g.gain.setTargetAtTime(SOUNDS.air.gain, t, 0.05); }
+    this.airH.src.playbackRate.setTargetAtTime(1.35 - 0.55 * run.hackMix, t, 0.05);
   }
   /** 듣는 사람 = 1인칭 카메라 (위치 소리용) */
   updateListener(cam) {
