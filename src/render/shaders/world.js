@@ -115,6 +115,85 @@ vec2 containerPattern(vec3 n, float doorSide) {
   return vec2(clamp(ln, 0.0, 1.0), shade);
 }
 
+// 물류 창고 소품 무늬 (11/29, 설계 기록 180번 — level/warehouse.js). 반환은 containerPattern과 같이 (선 세기, 밝기 배율)
+float hash12(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+//  팔레트 화물: 아래 15 cm = 팔레트(위·아래 판, 받침 블록 3개, 그 사이 포크 구멍은 어둡게), 위 = 상자 2단(이음매 선·테이프 띠).
+//  상자마다 랩 유무·상자 배치(2 × 2 / 3 × 2)를 위치 해시로 바꿔 같은 모양만 반복되지 않게. 판정은 바깥 상자 하나 그대로
+vec2 palletPattern(vec3 n) {
+  vec3 sz = vMax - vMin, p = vW - vMin;
+  float wx = fwidth(p.x) * 1.1 + 1e-4, wy = fwidth(p.y) * 1.1 + 1e-4, wz = fwidth(p.z) * 1.1 + 1e-4;
+  float h = hash12(vMin.xz), wrap = step(0.45, h), cols = fract(h * 7.0) > 0.5 ? 3.0 : 2.0;
+  float PB = sz.y <= 0.2 ? sz.y : 0.15, ln = 0.0, shade = 1.0;
+  if (abs(n.y) < 0.5) {                                              // 옆면
+    bool fx = abs(n.x) > 0.5;
+    float a = fx ? p.z : p.x, Wf = fx ? sz.z : sz.x, wa = fx ? wz : wx, y = p.y;
+    if (y < PB) {
+      float deck = 0.022, blk = 0.145;
+      float inBlk = step(a, blk) + step(abs(a - Wf * 0.5), blk * 0.5) + step(Wf - blk, a);
+      float hole = (1.0 - min(inBlk, 1.0)) * step(deck, y) * step(y, PB - deck);   // 포크 구멍
+      shade = mix(1.0, 0.5, hole);
+      ln = max(max(lineAt(y, deck, wy), lineAt(y, PB - deck, wy)) * (1.0 - min(inBlk, 1.0)), 0.0);
+      ln = max(ln, (lineAt(a, blk, wa) + lineAt(a, Wf * 0.5 - blk * 0.5, wa) + lineAt(a, Wf * 0.5 + blk * 0.5, wa) + lineAt(a, Wf - blk, wa)) * step(deck, y) * step(y, PB - deck));
+    } else {
+      float nc = fx ? 2.0 : cols, layer = (sz.y - PB) * 0.5;
+      float ca = a / Wf * nc, cy = (y - PB) / layer;
+      float seam = max(lineAt(fract(ca + 0.5) - 0.5, 0.0, wa * nc / Wf) * step(0.5, ca) * step(ca, nc - 0.5), lineAt(y, PB + layer, wy));
+      ln = max(ln, seam * mix(1.0, 0.35, wrap));                     // 랩 위로는 이음매가 흐릿하게
+      ln = max(ln, lineAt(y, PB, wy));                                 // 팔레트 윗면 선
+      shade = 0.97 + 0.03 * hash12(floor(vec2(ca, cy)) + vMin.xz);    // 상자마다 아주 조금 다른 흰색
+      shade *= mix(1.0, 0.985 + 0.015 * sin(y * 40.0 + a * 6.0), wrap);   // 랩: 감긴 결
+    }
+  } else if (n.y > 0.5) {                                            // 윗면
+    if (sz.y <= 0.2) {                                               // 빈 팔레트: 윗판 5장 (사이 틈)
+      float t = p.x / sz.x * 5.0, g = abs(fract(t) - 0.5) * sz.x / 5.0;
+      shade = mix(0.55, 1.0, smoothstep(0.075, 0.08, g)) ;
+      ln = lineAt(g, 0.08, wx);
+    } else {
+      float ca = p.x / sz.x * cols, cb = p.z / sz.z * 2.0;
+      float seam = max(lineAt(fract(ca + 0.5) - 0.5, 0.0, wx * cols / sz.x) * step(0.5, ca) * step(ca, cols - 0.5),
+                       lineAt(p.z, sz.z * 0.5, wz));
+      ln = max(ln, seam * mix(1.0, 0.45, wrap));
+      float tape = step(abs(fract(ca) - 0.5) * sz.x / cols, 0.025);   // 상자마다 가운데 테이프 띠
+      shade = mix(1.0, 0.9, tape * (1.0 - wrap * 0.5));
+    }
+  }
+  return vec2(clamp(ln, 0.0, 1.0), shade);
+}
+//  도크 레벨러: 윗면 = 줄무늬 철판(대각선 짧은 돌기 — 멀어서 촘촘해지면 흐려짐) + 벽 쪽 경첩 선, 앞면 = 양 끝 고무 범퍼(어둡게)
+vec2 dockPattern(vec3 n) {
+  vec3 sz = vMax - vMin, p = vW - vMin;
+  float wx = fwidth(p.x) * 1.1 + 1e-4, wy = fwidth(p.y) * 1.1 + 1e-4, wz = fwidth(p.z) * 1.1 + 1e-4;
+  float ln = 0.0, shade = 1.0;
+  if (n.y > 0.5) {
+    vec2 q = p.xz / 0.09, cell = floor(q), f = fract(q) - 0.5;
+    vec2 d = mod(cell.x + cell.y, 2.0) < 0.5 ? vec2(f.x + f.y, f.x - f.y) : vec2(f.x - f.y, f.x + f.y);
+    float bump = (1.0 - smoothstep(0.08, 0.14, abs(d.y))) * (1.0 - smoothstep(0.3, 0.4, abs(d.x)));
+    float fade = 1.0 - smoothstep(0.01, 0.03, max(wx, wz));          // 화면에서 돌기가 몇 픽셀이 안 되면 무늬 끔 (깜빡임 방지)
+    shade = 1.0 - 0.07 * bump * fade;
+    ln = lineAt(p.z, sz.z - 0.12, wz);                                // 경첩 (벽 쪽)
+  } else if (abs(n.z) > 0.5) {
+    float bump = step(abs(p.x - 0.25), 0.13) + step(abs(p.x - (sz.x - 0.25)), 0.13);
+    float inB = min(bump, 1.0) * step(0.15, p.y) * step(p.y, 0.45);
+    shade = mix(1.0, 0.72, inB);
+    ln = max(lineAt(p.y, sz.y - 0.05, wy), inB * 0.0);
+    ln = max(ln, (lineAt(p.x, 0.12, wx) + lineAt(p.x, 0.38, wx) + lineAt(p.x, sz.x - 0.38, wx) + lineAt(p.x, sz.x - 0.12, wx)) * step(0.15, p.y) * step(p.y, 0.45));
+    ln = max(ln, (lineAt(p.y, 0.15, wy) + lineAt(p.y, 0.45, wy)) * min(bump, 1.0));
+  }
+  return vec2(clamp(ln, 0.0, 1.0), shade);
+}
+//  하역장 셔터: 가로 살 10 cm (촘촘해지면 흐려짐), 아래 바 15 cm, 양옆 안내 레일
+vec2 shutterPattern(vec3 n) {
+  vec3 sz = vMax - vMin, p = vW - vMin;
+  float wy = fwidth(p.y) * 1.1 + 1e-4, wa = fwidth(abs(n.z) > 0.5 ? p.x : p.z) * 1.1 + 1e-4;
+  float a = abs(n.z) > 0.5 ? p.x : p.z, Wf = abs(n.z) > 0.5 ? sz.x : sz.z;
+  float fade = 1.0 - smoothstep(0.012, 0.03, wy);
+  float slat = lineAt(fract(p.y / 0.1 + 0.5) - 0.5, 0.0, wy / 0.1) * fade * step(0.15, p.y);
+  float ln = max(slat * 0.6, lineAt(p.y, 0.15, wy));
+  ln = max(ln, lineAt(a, 0.08, wa) + lineAt(a, Wf - 0.08, wa));
+  float shade = mix(0.93, 1.0, step(0.15, p.y)) * mix(0.9, 1.0, step(0.08, a) * step(a, Wf - 0.08));
+  return vec2(clamp(ln, 0.0, 1.0), shade);
+}
+
 void main() {
 #ifdef BUILD
   // 2.8 cm 가로 조각마다 다른 시차 → 경계가 매끈한 원이 아니라 가는 선들이 차례로 들어차며 생김 (지직거림과 같은 '선' 언어)
@@ -158,10 +237,14 @@ void main() {
   redAmt = clamp(redAmt, 0.0, 1.0);
 
   vec3 col;
-  if (vMat == 0 || vMat >= 5) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율 / 7~9 = 컨테이너 무늬
+  if (vMat == 0 || vMat >= 5) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율 / 7~9 = 컨테이너 무늬 / 10~12 = 창고 소품 무늬
     vec3 alb = vMat == 6 ? vec3(0.6, 0.6, 0.58) : vec3(0.95);
     vec2 pat = vec2(0.0, 1.0);
-    if (vMat >= 7) { pat = containerPattern(n, vMat == 8 ? 1.0 : vMat == 9 ? -1.0 : 0.0); alb *= pat.y; }
+    if (vMat >= 7 && vMat <= 9) pat = containerPattern(n, vMat == 8 ? 1.0 : vMat == 9 ? -1.0 : 0.0);
+    else if (vMat == 10) pat = palletPattern(n);
+    else if (vMat == 11) pat = dockPattern(n);
+    else if (vMat == 12) pat = shutterPattern(n);
+    alb *= pat.y;
     if (vMat == 0) {
       vec2 q = abs(n.y) > 0.5 ? vW.xz : (abs(n.x) > 0.5 ? vW.zy : vW.xy);
       vec2 g = abs(fract(q / 1.5) - 0.5);

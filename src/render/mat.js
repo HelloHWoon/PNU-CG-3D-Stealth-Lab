@@ -11,4 +11,8 @@ export const MAT = {
   CONTAINER: 7,         // 문 장식 없음 (옆면 골판·테두리만)
   CONTAINER_DOOR_P: 8,  // 문 끝 = 긴 축의 + 쪽 끝면
   CONTAINER_DOOR_N: 9,  // 문 끝 = 긴 축의 − 쪽 끝면
+  // 물류 창고 소품 (11/29, level/warehouse.js): 상자 하나 + 셰이더 무늬 (shaders/world.js)
+  PALLET: 10,   // 랩 감은 팔레트 화물 (아래 15 cm 팔레트 + 상자 2단) / 높이 20 cm 이하면 빈 팔레트
+  DOCK: 11,     // 도크 레벨러 (윗면 줄무늬 철판, 앞면 범퍼)
+  SHUTTER: 12,  // 닫힌 하역장 셔터 (가로 살)
 };

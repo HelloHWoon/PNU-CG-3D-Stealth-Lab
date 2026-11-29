@@ -12,7 +12,7 @@ import * as THREE from 'three';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
-class PolyBuilder {
+export class PolyBuilder {
   constructor(mat) { this.mat = mat; this.pos = []; this.nor = []; this.bary = []; this.mask = []; }
   /** 삼각형 a b c (바깥에서 봤을 때 반시계). m = [a 맞은편 변, b 맞은편 변, c 맞은편 변]이 진짜 모서리인가 */
   tri(a, b, c, m) {
@@ -42,7 +42,7 @@ class PolyBuilder {
 }
 
 /** 두 고리(같은 개수의 점, 같은 방향으로 돎)를 사각형 띠로 잇고 양 끝을 막음 = 기둥·뿔대 */
-function loft(B, ringA, ringB, capA = true, capB = true) {
+export function loft(B, ringA, ringB, capA = true, capB = true) {
   const centre = [...ringA, ...ringB].reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(ringA.length * 2);
   for (let i = 0; i < ringA.length; i++) {
     const j = (i + 1) % ringA.length;

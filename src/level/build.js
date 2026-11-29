@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';   // 모양만 사용(셰이딩은 직접)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';         // 그리기 호출 줄이기
 import { carGeometry } from './carModel.js';
+import { forkliftGeometry, palletTruckGeometry } from './warehouse.js';
+const MODELS = { car: carGeometry, forklift: forkliftGeometry, palletTruck: palletTruckGeometry };   // 로우폴리 모양 종류 (방 데이터 models[].type)
 import { MAT } from '../render/mat.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -54,7 +56,7 @@ export function buildRoom(def) {
     bounds: def.bounds,
     ceiling: def.ceiling ?? 4.6,              // 천장 높이 (감시 범위 지도: 이보다 높은 면 = 천장 윗면·벽 꼭대기는 뺌)
     geometry: mergeGeometries([...solid.map(b => boxGeometry(b)), ...(def.decals || []).map(b => boxGeometry(b)), ...(def.paint || []).map(b => boxGeometry(b, false)),
-      ...(def.models || []).map(m => carGeometry(m, MAT.WHITE))]),   // 로우폴리 모양 (지금은 차 하나뿐)
+      ...(def.models || []).map(m => MODELS[m.type ?? 'car'](m, MAT.WHITE))]),   // 로우폴리 모양 (차·지게차·핸드 파렛트 트럭)
     colliders: [...solid, ...(def.blockers || [])].map(toBox),
     doors: def.doors.map(d => ({ ...d, gateBox: toBox(d.gate) })),
     elevator: def.elevator ?? null,           // 출구 엘리베이터 칸 (level/elevator.js)

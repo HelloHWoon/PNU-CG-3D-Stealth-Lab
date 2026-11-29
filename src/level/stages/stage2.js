@@ -6,8 +6,16 @@
 // 검증(design_s2/an2.mjs, 사람 타이밍 오차 ±0.75초): 해킹 없이 37 / 27 / 28.5초 vs 구간마다 한 번 끄면 17 / 17 / 17.5초
 import { MAT, W, makeRoom, terminalAt, slideDoor, line } from '../kit.js';
 import { CT, container, openContainer } from '../container.js';
+import { palletLoad, forklift, palletTruck, dockBay } from '../warehouse.js';
 
-const crate = (x, z, h = 1.0, s = 0.6) => [[x, h / 2, z], [s, h / 2, s], W, 0.02];   // 짐 (1.0 m = 앉으면 숨고 서면 보임)
+// 짐 = 랩 감은 팔레트 화물 (11/29 본인 요청: 단순한 상자가 맵과 안 어울림 → level/warehouse.js). 판정 상자는 예전 짐과 같은 1.2 × 1.0 × 1.2 m (앉으면 숨고 서면 보임)
+const crate = (x, z) => palletLoad(x, z);
+// 하역장: 지게차 1대(포크에 빈 팔레트, 하역장 셔터 쪽을 봄) — 예전 짐 (4.2, 7.6) 자리. CAM-1(서쪽, 감시 거리 9 m) 범위 밖이라 숨는 길과 무관
+const FORK = forklift(4.2, 7.4, { along: 'z', front: 1 });
+// 북쪽 통로: 핸드 파렛트 트럭 1대 (북쪽 벽에 붙여 세움)
+const TRUCK = palletTruck(0.45, -9.5, { along: 'x', front: 1 });
+// 남동 구석: 도크 레벨러(예전 '낮은 단'과 같은 판정 상자) + 닫힌 하역장 셔터(벽 장식)
+const DOCK = dockBay(9.5, 10);
 /** 감시 카메라: 천장(6.5 m)에서 내려온 검은 기둥 끝에 매달림 — 벽에 달면 바로 아래·뒤가 사각지대라 그 밑으로 지나가면 끝이었음(분석) */
 const pole = ([x, y, z], H) => [[x, (y + 0.15 + H) / 2, z], [0.035, (H - y - 0.15) / 2, 0.035], MAT.BLACK, 0];
 
@@ -50,14 +58,14 @@ const props = [
   [[9.575, 1.6, -9.4], [0.075, 1.6, 0.6], W, 0.01], [[9.575, 1.6, -7.11], [0.075, 1.6, 0.59], W, 0.01], [[9.575, 2.6, -8.2], [0.075, 0.6, 0.6], W, 0.01],
   [[11.8, 3.25, -8.26], [2.3, 0.05, 1.74], W, 0.01],
   // 하역장 짐 (CAM-1이 도는 동안 앉아 숨을 곳) + 남동 구석 낮은 단
-  crate(7.6, 6.4), crate(4.2, 7.6), crate(0.8, 6.2), crate(-2.6, 7.8), crate(-5.6, 6.4), crate(-9.6, 7.4),
-  [[9.5, 0.3, 9.4], [1.2, 0.3, 0.5], W, 0.02],
+  crate(7.6, 6.4), crate(0.8, 6.2), crate(-2.6, 7.8), crate(-5.6, 6.4), crate(-9.6, 7.4),
+  ...FORK.props, ...DOCK.props,
   // 북쪽 통로 짐
   crate(-1.0, -9.2), crate(-4.8, -7.6), crate(1.6, -7.8), crate(8.0, -9.2),
 ];
-const decals = [...parts.flatMap(p => p.decals), ...CAMS.map(c => pole(c.pos, H))];
+const decals = [...parts.flatMap(p => p.decals), ...CAMS.map(c => pole(c.pos, H)), ...DOCK.decals];
 // 둥근 모서리 없이 (11/29 성능: 둥근 상자 = 정점 900개 vs 각진 상자 36개 — 컨테이너·짐·벽 수십 개라 정점 대부분이 여기서 나왔음)
-for (const b of props) b[3] = 0;
+for (const b of props) b[3] = 0;   // (팔레트·레벨러는 이미 0)
 const PAINT = [
   line(-14, 5.3, 14, 5.3, 0.15),                                          // 하역장 경계선
   line(GATE[0] - 0.1, WALL_Z - CT.Wd / 2 - 0.4, GATE[1] + 0.1, WALL_Z - CT.Wd / 2 - 0.4, 0.12),   // 게이트 북쪽 정지선
@@ -71,6 +79,8 @@ export const STAGE2 = makeRoom({
   H, xh: 14, zh: 10,
   exit: [-12.6, -10.8], exitKind: 'elevator', exitName: '출구 엘리베이터',
   props, decals, paint: PAINT,
+  models: [...FORK.models, ...TRUCK.models],         // 로우폴리 지게차·핸드 파렛트 트럭 (그리기)
+  blockers: [...FORK.blockers, ...TRUCK.blockers],   // 그 모양을 감싸는 판정 상자 (충돌·빛)
   parts: [
     terminalAt('단말기 T-1', -12.9, -1.0, { face: '+x', opens: 'gate' }),
     slideDoor('gate', '보안 게이트', { x0: GATE[0], x1: GATE[1], z: WALL_Z, h: 2.4, H: CT.H * 2, t: CT.Wd / 2, dir: 1 }),
@@ -78,5 +88,9 @@ export const STAGE2 = makeRoom({
   ],
   start: { x: 11.5, z: 8.4, yaw: 50, pitch: -4 },
   cameras: CAMS,
-  drones: [{ name: 'DR-1', y: 2.2, path: [[10.5, 1.2], [-6.0, 1.2], [-6.0, -3.15], [10.5, -3.15]], speed: 1.25, startAt: 0.15, inner: 12, outer: 16, intensity: 40, pitch: -52, range: 12 }],
+  // 드론 (11/29 본인 요청: 감시 범위가 좁아 통로 가장자리로 비켜 가면 안 들킴 — 설계 기록 180번)
+  //  이전: 높이 2.2 m · 아래 52° · 반각 12/16° → 바닥 폭 약 1.6 m(통로 2.0 m), 가슴 높이 폭 약 0.7 m
+  //  지금: 높이 2.4 m · 아래 62° · 반각 28/34° → 바닥은 바로 아래 ~ 앞 4.5 m, 폭 약 3.7 m / 가슴 높이 폭 약 2.1 m → 통로를 꽉 채움.
+  //  앞을 비추므로 드론 바로 뒤는 안전 → 컨테이너 사이 틈에서 기다렸다가 뒤를 따라가거나, 해킹으로 끄거나. 감시 거리 12 → 6 m(바닥까지 최대 5.1 m)
+  drones: [{ name: 'DR-1', y: 2.4, path: [[10.5, 1.2], [-6.0, 1.2], [-6.0, -3.15], [10.5, -3.15]], speed: 1.25, startAt: 0.15, inner: 28, outer: 34, intensity: 40, pitch: -62, range: 6 }],
 });
