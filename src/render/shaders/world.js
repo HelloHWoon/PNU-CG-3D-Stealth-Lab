@@ -239,10 +239,7 @@ void main() {
   vec3 col;
   if (vMat == 0 || vMat >= 5) { // 흰 무광 (방 껍데기는 1.5 m 판 이음매) / 6 = 바닥 칠(주차선): 같은 조명, 회색 반사율 / 7~9 = 컨테이너 무늬 / 10~12 = 창고 소품 무늬
     vec3 alb = vMat == 6 ? vec3(0.6, 0.6, 0.58) : vec3(0.95);
-    if (vMat == 13) {   // 스테인리스 판: 어두운 회색, 세로로 가는 결(위치 해시로 줄마다 밝기 ±4 %)
-      float lineK = abs(n.x) > 0.5 ? vW.z : abs(n.z) > 0.5 ? vW.x : vW.x + vW.z;
-      alb = vec3(0.42, 0.44, 0.46) * (0.96 + 0.08 * hash12(vec2(floor(lineK * 140.0), 3.0)));
-    }
+    if (vMat == 13) alb = vec3(0.44);   // 에어 샤워 칸 회색 칠 (11/29 2차: 세로 결 = '텍스처'라 흰색·회색·검정·빨강만 쓰는 화면 언어와 어긋나 단색으로)
     vec2 pat = vec2(0.0, 1.0);
     if (vMat >= 7 && vMat <= 9) pat = containerPattern(n, vMat == 8 ? 1.0 : vMat == 9 ? -1.0 : 0.0);
     else if (vMat == 10) pat = palletPattern(n);

@@ -123,6 +123,9 @@ void main() {
     col = mix(col, col * vec3(0.7, 1.0, 1.06) + vec3(0.0, 0.04, 0.05), sel * 0.7);
   }
 #elif !defined(HACK)
+  // 감시 카메라 화면 (11/29 2차): 해상도 낮은 영상 느낌 — 화면을 약 400줄 기준 블록으로 묶어 읽음 (1080p에서 약 2.7픽셀).
+  //  보이는 것만 거칠어지고 계산은 그대로(비용 ≈ 0). 일반 화면에는 이 줄이 없음(uCCTV 분기)
+  if (uCCTV > 0.5) { vec2 bpx = vec2(max(1.5, uRes.y / 400.0)); uv = (floor(uv * uRes / bpx) + 0.5) * bpx / uRes; }
   col = normalView(uv);
 #else
   {
@@ -160,10 +163,17 @@ void main() {
   if (uCCTV > 0.5) {
     // 감시 카메라 화면 효과(흑백 + 빨강 유지 · 주사선 · 잡음 · 비네트). 해킹 화면에서는 빼서 1인칭 해킹 모드와 같은 색감
     //  (11/27: 메뉴 컷 2에서 해킹 화면의 적갈색 바탕이 흑백으로 바뀌어 검게 보였음 → 해킹 정도만큼 원래 색으로)
+    // 11/29 2차: 세계가 원래 흰색·회색이라 흑백만으로는 일반 화면과 거의 같았음(본인 지적) →
+    //  ① 대비를 키운 단색 회색 '모니터 밝기': 흰 벽이 중간 회색(약 0.35 선형 ≈ sRGB 160)으로, 어두운 곳은 더 눌림. 아주 약간 차가운 쪽 (색은 회색 범위 안)
+    //  ② 빨강(감시 범위)과 청록(조작 가능한 것)은 원래 색 그대로 — 시점 보기로 다른 카메라 범위·키패드 등을 읽을 수 있게
+    //  ③ 주사선은 고정(깜빡이지 않음, 광과민성 기준), 2픽셀 간격 밝기 ±6 %
     float l = dot(col, vec3(0.299, 0.587, 0.114));
+    float l2 = smoothstep(0.12, 0.97, l);
+    vec3 mono = mix(vec3(0.012), vec3(0.4), l2) * vec3(0.96, 1.0, 1.04);
     float redness = clamp((col.r - max(col.g, col.b)) * 2.0, 0.0, 1.0);
-    vec3 cc = mix(vec3(l) * vec3(0.92, 1.0, 0.98), col, redness);
-    cc *= 0.92 + 0.08 * sin(fc.y * 3.14159 * 0.5);
+    float cyanness = clamp((min(col.g, col.b) - col.r) * 2.0, 0.0, 1.0);
+    vec3 cc = mix(mono, col, max(redness, cyanness));
+    cc *= 0.94 + 0.06 * sign(sin(fc.y * 3.14159 * 0.5));
     cc += (hash(fc * 1.7 + uNoiseT) - 0.5) * 0.06;
     cc *= 0.55 + 0.45 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.35);
     col = mix(cc, col, uHack);

@@ -328,7 +328,7 @@ export class Pipeline {
     if (building) { const wu0 = this.worldMat.uniforms; wu0.uBuildR.value = B.r; wu0.uBuildO.value.copy(B.o); wu0.uBuildDir.value.copy(B.dir); wu0.uBuildDev.value = B.dev; }
     // 0) 빛 컬링: 감시 거리까지의 원뿔을 감싼 구가 화면 절두체 밖이면, 그 빛이 닿는 곳(= 원뿔 안)이 화면에 한 화소도 없음
     //  → 그림자 맵을 건너뛰고 화면 조명·부피광에서 세기 0 (렌더가 끝나면 되돌림). 판정은 CPU(stealth/detect.js)라 영향 없음
-    const cull = this.opts.lightCull && !view.cctv;   // 감시 카메라 시점(메뉴 컷 2)은 짧은 연출이라 그대로
+    const cull = this.opts.lightCull;   // 감시 카메라 시점에도 적용 (11/29 2차: 3스테이지 '시점 보기'는 6초 동안 플레이 화면이라 — 처음엔 메뉴 컷 2만 생각해 뺐음)
     if (cull) { this._vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this._frustum.setFromProjectionMatrix(this._vp); }
     const drawLight = this.lightOn.map((on, i) => on && (!cull || this._frustum.intersectsSphere(this.lightSph[i])));
     this.lightDrawn = drawLight.filter(Boolean).length;
