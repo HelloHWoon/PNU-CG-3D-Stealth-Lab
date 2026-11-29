@@ -29,7 +29,7 @@ export class HackPanel {
   termInfo(run, t, dist) {
     const T = t.term, d = t.door, open = run.doors.isOpen(d.id), near = dist <= T.range;
     const info = `<div class="cap"><span>대상 정보</span></div>`
-      + `<div class="hd"><b>${esc(T.short)}</b><span>${esc(t.label)}</span></div>`
+      + `<div class="hd"><b>${esc(T.short)}</b><span>${esc(T.where ?? t.label)}</span></div>`   // 벽 패널은 기기 이름이 곧 종류라 둘째 칸에 위치
       + `<div class="kv"><span>연결</span><em class="on">${esc(d.name)}</em></div>`
       + `<div class="kv"><span>상태</span><em class="${open ? 'on' : ''}">${open ? d.verb.done : d.verb.closed}</em></div>`
       + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
@@ -79,7 +79,7 @@ export class HackPanel {
       + `<div class="kv"><span>상태</span><em class="${off ? 'off' : 'on'}">${off ? `꺼짐 ${remain.toFixed(1)}초` : '감시 중'}</em></div>`
       + (off ? `<div class="meter"><i style="width:${Math.min(100, remain / 6 * 100).toFixed(0)}%"></i></div>` : '')
       + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
-      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? '직접 보임' : esc(t.why)}</em></div>`
+      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? (t.blocked ? `벽 너머 · ${CONFIG.hack.range} m 안` : '직접 보임') : esc(t.why)}</em></div>`
       // 분석: 0.5초 조준 유지 → 완료되면 해킹 모드에서 이 장치의 감시 범위가 보임
       + (t.dev.analyzed ? `<div class="kv"><span>분석</span><em class="on">완료 · 감시 범위 표시</em></div>`
         : `<div class="kv"><span>분석</span><em>분석 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);

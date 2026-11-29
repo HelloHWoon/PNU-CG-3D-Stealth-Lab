@@ -98,35 +98,37 @@ const FACE = { '+z': [0, 1], '-z': [0, -1], '+x': [1, 0], '-x': [-1, 0] };
 
 // ---- 3스테이지 상호작용 (11/29, 설계 기록 185번): 카드키 줍기 · 카드 리더 · 키패드 — 모두 단말기의 종류(kind)로 같은 조준·괄호 안내를 씀 ----
 /** 집는 물건 (카드키 등). 그리기는 main.js가 room.items로 따로(주우면 사라짐). pos = 물건 자리, item = 물건 id */
-export function pickupAt(name, [x, y, z], { item, label = name } = {}) {
+export function pickupAt(name, [x, y, z], { item, label = name, zone = null } = {}) {
   return {
     items: [{ id: item, name: label, pos: [x, y, z] }],
-    terminal: { name, short: label, kind: 'pickup', item, pos: [x, y, z], face: [0, 0, 1], aimY: y, range: 1.8, opens: null, boxes: [] },
+    terminal: { name, short: label, kind: 'pickup', item, zone, pos: [x, y, z], face: [0, 0, 1], aimY: y, range: 1.8, opens: null, boxes: [] },
   };
 }
 /** 벽 패널 (카드 리더·키패드): 벽 면 앞의 작은 검은 판 + 청록 화면. kind = 'reader'(물건 item 필요) | 'keypad'(비밀번호) */
-export function wallPanelAt(name, x, zc, { face = '+z', kind, opens, item = null, short = null, y = 1.25 } = {}) {
+/** where = 어디에 있는지(꼬리표·정보 창의 둘째 줄, 예: '에어 샤워 입구'). 이름(name)은 기기 이름 그대로 표시 (11/29: 짧은 이름에 방 이름을 넣어 '키패드'가 '에어 샤워'로 보였음) */
+export function wallPanelAt(name, x, zc, { face = '+z', kind, opens, item = null, short = null, where = null, zone = null, y = 1.25 } = {}) {
   const [fx, fz] = FACE[face], ax = fx !== 0;
   const box = (off, half, yy, hy) => [[x + fx * off, yy, zc + fz * off], ax ? [half[1], hy, half[0]] : [half[0], hy, half[1]]];
   const body = box(0.03, [0.11, 0.03], y, 0.16), screen = box(0.062, [0.08, 0.004], y + 0.05, kind === 'keypad' ? 0.04 : 0.06);
   return {
     props: [[...body, MAT.BLACK, 0]],
     decals: [[...screen, MAT.CYAN]],
-    terminal: { name, short: short ?? name, kind, item, pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], aimY: y, range: 1.8, opens, boxes: [body, screen] },
+    terminal: { name, short: short ?? name, where, zone, kind, item, pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], aimY: y, range: 1.8, opens, boxes: [body, screen] },
   };
 }
 /**
  * 단말기: 몸체·화면 틀(소품) + 화면(그리기만) + 상호작용 위치. (x, zc) = 몸체 중심, face = 화면이 보는 쪽('+z' 등)
  * opens = 이 단말기로 여는 문 id, short = 짧은 이름(꼬리표용, 예: 'T-1')
  */
-export function terminalAt(name, x, zc, { face = '+z', opens = null, short = null } = {}) {
+/** zone = 이 단말기가 속한 구역(3스테이지 'A'·'B', 없으면 모든 구역) — 다른 구역이면 해킹 모드 대상·경로에서 빠짐 */
+export function terminalAt(name, x, zc, { face = '+z', opens = null, short = null, zone = null } = {}) {
   const [fx, fz] = FACE[face], ax = fx !== 0;   // 화면이 x축을 보면 몸체 폭·깊이를 바꿔 씀
   const box = (off, half, y, hy) => [[x + fx * off, y, zc + fz * off], ax ? [half[1], hy, half[0]] : [half[0], hy, half[1]]];
   const body = box(0, [0.32, 0.22], 0.55, 0.55), frame = box(0.14, [0.3, 0.03], 1.22, 0.16), screen = box(0.174, [0.25, 0.004], 1.22, 0.12);
   return {
     props: [[...body, MAT.BLACK, 0.02], [...frame, MAT.BLACK, 0.01]],
     decals: [[...screen, MAT.CYAN]],
-    terminal: { name, short: short ?? name.replace(/^단말기\s*/, ''), pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], range: 2.6, opens,
+    terminal: { name, short: short ?? name.replace(/^단말기\s*/, ''), zone, pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], range: 2.6, opens,
       boxes: [body, frame, screen] },   // 해킹 모드에서 '고른 대상'으로 빛낼 대리 메시 모양
   };
 }

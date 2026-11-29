@@ -317,6 +317,8 @@ export class Pipeline {
   fs(mat, target) { this.fsQuad.material = mat; this.r.setRenderTarget(target); this.r.render(this.fsQuad, this.fsCam); }
 
   /** cam: 화면을 볼 카메라, view: { cctv, hatchOwn, alarm, timeScale } */
+  /** 에어 샤워 연기 입자 (방마다, 없으면 null) */
+  setSmoke(pts) { if (this.smoke) { this.smoke.geometry.dispose(); this.smoke.material.dispose(); } this.smoke = pts; }
   render(cam, view) {
     const r = this.r, sc = this.scene, t = this.timer;
     t.poll(performance.now());
@@ -389,6 +391,14 @@ export class Pipeline {
     r.render(sc, cam);
     sc.overrideMaterial = null;
     for (const [m, keep] of swapped) m.material = keep;
+    // 에어 샤워 연기 (11/29, render/smoke.js): 장면 패스 깊이로 가려지고, 사전 패스 깊이로 벽·바닥 근처에서 옅어짐. 해킹 화면이 다 덮였을 때는 안 그림
+    if (view.smoke && this.smoke && !hackFull && !building) {
+      const su = this.smoke.material.uniforms;
+      su.uT.value = view.smoke.t; su.uEmitEnd.value = view.smoke.emitEnd;
+      su.uPx.value = this.h / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);   // 지름(px) = 반지름 / 거리 × 화면 높이 / tan(시야각/2)
+      su.tDepth.value = this.preRT.depthTexture; su.uRes.value.set(this.w, this.h); su.uNear.value = cam.near; su.uFar.value = cam.far;
+      r.render(this.smoke, cam);
+    }
     if (building) {
       this.gridMesh.material.uniforms.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
       r.render(this.gridMesh, cam);                                   // 아직 안 생긴 바닥 자리에만 보임 (생긴 바닥이 깊이로 가림)

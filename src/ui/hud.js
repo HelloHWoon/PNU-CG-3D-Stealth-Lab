@@ -123,7 +123,7 @@ export class Hud {
     setHidden(e.keypad, !kp); document.body.classList.toggle('kp', !!kp);
     if (kp) setHTML(e.keypad, `<div class="kt">${esc(kp.term.short)} · ${esc(run.doors.byId[kp.term.opens].name)}</div>`
       + `<div class="kd">${[0, 1, 2, 3].map(i => `<i>${kp.entry[i] ?? ''}</i>`).join('')}</div>`
-      + `<div class="kh">[0–9] 입력 · [Backspace] 지우기 · [E] 닫기 — 입력하는 동안에도 감시는 계속됨</div>`);
+      + `<div class="kh">[0–9] 입력 · [Backspace] 지우기 · [E] 닫기<br>입력하는 동안에도 감시는 계속됨</div>`);
     // 시점 보기 (11/29): 감시 카메라 화면 표시(예전 시제품의 #rec·#ts·#camHint 재사용) — 해킹 모드 정보 층은 숨김
     const vw = run.viewing;
     document.body.classList.toggle('cam', !!vw);

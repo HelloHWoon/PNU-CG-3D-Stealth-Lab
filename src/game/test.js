@@ -6,7 +6,7 @@
 //  · 플레이어 몸(걷기·앉기·점프·낙하)도 세상 시간을 따름 → 해킹 모드에서는 천천히 움직임. 시점(마우스)만 실제 시간
 //    (11/26 본인 요청으로 결정 D5 '해킹 모드 중 이동 불가' → '세상과 같은 배율로 이동')
 //  · 해킹 모드에서 조준한 대상(감시 카메라·드론)에 [E] → 해킹 '강제 종료'(데이터 구동, hack/defs.js)
-//  · 대상은 벽 너머에서도 보이지만 해킹은 직접 보이고 15 m 안일 때만
+//  · 대상은 벽 너머에서도 보이고 해킹도 15 m 안이면 벽 너머에서 됨(11/29 D2 변경 — 처음엔 직접 보일 때만)
 //  · 단말기 [E](1인칭) → 그 단말기에 연결된 문이 열림 (11/27: 단말기·문 여러 개, level/doors.js) → 출구 문이 열린 뒤 출구 복도로 나가면 통과
 //  · 단말기를 바라보면(7 m 안, 직접 보임) 무엇과 연결됐는지 표시, [E]는 2.6 m 안에서만 (11/27 본인 요청)
 //  · 시험실마다 쓸 수 있는 해킹을 정함(room.hacks). 1스테이지는 [] = 해킹 차단 — 해킹 모드로 보기·분석만
@@ -69,7 +69,7 @@ export class TestRun {
     Object.assign(this, { room, devices, doors, staticMesh, terms, elevator });   // terms = 단말기 스캔 대상 (level/terminals.js), elevator = 출구 엘리베이터 칸
     this.elev = null;
     this.mode = 'fp'; this.target = null; this.hackMix = 0; this.expoBy = []; this.death = null;
-    this.keypad = null; this.viewing = null; this.air = null; this.checkpoint = null; this.items.clear();
+    this.keypad = null; this.viewing = null; this.air = null; this.smoke = null; this.checkpoint = null; this.items.clear();
     this.setZone(room.zones?.start ?? null, false);
     this.doors.reset(); this.hack.reset();
   }
@@ -90,10 +90,13 @@ export class TestRun {
   /** 빛(발각·시야) 판정 상자: 방 + 닫힌 문 판. 레이저 문은 가는 선이라 빛을 막지 않음 (화면 = 판정, 11/27 정리 — 전에는 레이저 문 상자 전체가 빛을 막았음) */
   lightColliders() { const g = this.doors.gates(true); return g.length ? [...this.room.colliders, ...g] : this.room.colliders; }
   /** 다음에 쓸 단말기 (데이터 순서대로: 아직 안 주운 물건, 또는 연결된 문이 아직 안 열린 첫 단말기). 다 했으면 null = 출구로 */
-  nextTerminal() { return this.room.terminals.find(t => (t.kind === 'pickup' && !this.items.has(t.item)) || (t.opens && !this.doors.isOpen(t.opens))) ?? null; }
+  /** 다음에 쓸 단말기 (지금 구역 것만 — 11/29: 에어 샤워 뒤 바깥 문이 다시 닫혀 클린룸에서도 목표가 '키패드'로 나왔음) */
+  nextTerminal() { return this.room.terminals.find(t => (!this.zone || !t.zone || t.zone === this.zone) && ((t.kind === 'pickup' && !this.items.has(t.item)) || (t.opens && !this.doors.isOpen(t.opens)))) ?? null; }
   exitOpen() { return this.doors.isOpen(this.room.exit.door); }
   /** 해킹 모드 조준 대상: 감시 장치 + 단말기(스캔, 11/27). 분석 개수 등 '감시 장치만'은 devices.targets() */
-  targets() { return this.terms?.length ? [...this.devices.targets(), ...this.terms] : this.devices.targets(); }
+  /** 지금 구역의 단말기 스캔 대상 (11/29: 다른 구역 단말기가 해킹 모드에 보였음 — 감시 장치처럼 구역으로 거름) */
+  zoneTerms() { return (this.terms ?? []).filter(t => !this.zone || !t.term.zone || t.term.zone === this.zone); }
+  targets() { const T = this.zoneTerms(); return T.length ? [...this.devices.targets(), ...T] : this.devices.targets(); }
 
   /** 새 게임·이어하기: saved = 저장된 진행(이어하기) 또는 null(새 게임). 이미 하던 판이 있어도 처음부터 */
   start(saved = null) {
@@ -109,7 +112,7 @@ export class TestRun {
     const cp = this.checkpoint, s = cp ?? this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch ?? 0);
     this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null; this.elev = null; this.elevator?.reset();
-    this.exitView(); this.keypad = null; this.air = null;
+    this.exitView(); this.keypad = null; this.air = null; this.smoke = null;
     this.setZone(cp ? cp.zone : this.room.zones?.start ?? null);
     if (!cp) {   // 처음부터: 물건 없음, 비밀번호 새로 (재시작하면 다시 '시점 보기'로 알아내야 함 — 해킹 계획이 매번 의미 있게)
       this.items.clear();
@@ -263,7 +266,8 @@ export class TestRun {
   skipDeath() { this.death?.skip(); }
   /** 게임 오버 화면의 재시작: 시험실 처음부터 (발각 횟수는 유지) */
   /** 일시 정지의 '재시작': 같은 시험실을 처음부터 (발각 횟수·분석 기록은 그대로, 발각으로 세지 않음) */
-  restartStage(keepDevices = false) { if (!this.started) return; this.reset(false, keepDevices); }
+  /** fromStart: 체크포인트를 지우고 처음부터 (통과 화면의 '같은 시험실 다시'). 일시 정지 '재시작'은 체크포인트에서 */
+  restartStage(keepDevices = false, fromStart = false) { if (!this.started) return; if (fromStart) this.checkpoint = null; this.reset(false, keepDevices); }
   restart(keepDevices = false) { if (this.mode !== 'over') return; this.reset(false, keepDevices); }
   /** 재시작 연출 중간: 장치를 처음 자리·상태로 (세상 시간 0의 자세) */
   resetDevices() { this.devices.reset(); this.devices.update(this.clock.world, 0); this.doors.reset(); this.applyCheckpointDoors(); this.elevator?.reset(); }
@@ -307,7 +311,8 @@ export class TestRun {
       this.air = { t: 0, switched: false };
       this.doors.close(A.outer);
       this.cue('elevDoor', { pos: this.doors.byId[A.outer].center, rate: 0.88 });
-      this.say('에어 샤워 — 바깥 문 잠김');
+      this.smoke = { t: 0, emitEnd: 1e9 };   // 소독 연기 (render/smoke.js) — 바깥 문이 닫히기 시작할 때부터 뿜음
+      this.say('에어 샤워 — 바깥 문 잠김 · 소독 중');
       return;
     }
     const a = this.air; a.t += dt;
@@ -316,8 +321,10 @@ export class TestRun {
       this.setZone(A.to);
       this.checkpoint = { zone: A.to, ...A.checkpoint, open: this.doors.list.filter(d => d.id !== A.outer && d.t > 0).map(d => d.id).concat(A.inner) };
       this.hack.capacity = this.hack.max;   // 에어 샤워 = 쉼표: 처리 용량을 채워 클린룸에 들어감 (체크포인트와 같은 상태)
-      this.say('에어 샤워 중… 클린룸 구역 — 처리 용량 회복');
+      this.say('에어 샤워 소독 중… 클린룸 구역 — 처리 용량 회복');
     }
+    // 안쪽 문이 열리기 1.2초 전에 분사를 멈춤 → 이미 나온 연기가 흩어지는 동안 문이 열림
+    if (a.switched && this.smoke && this.smoke.emitEnd > 1e8 && a.t >= (A.wait ?? 2.5) - 1.2) this.smoke.emitEnd = this.smoke.t;
     if (a.switched && a.t >= (A.wait ?? 2.5)) {
       this.doors.open(A.inner); this.cue('elevDoor', { pos: this.doors.byId[A.inner].center });
       this.air = null;
@@ -377,6 +384,7 @@ export class TestRun {
       this.expo = top; this.expoAmt = topAmt; this.expoWho = who;
       if (full >= 0) { this.die(full, lights, fpCam); return lights; }
       this.stepAirlock(dt);
+      if (this.smoke) { this.smoke.t += wdt; if (this.smoke.t > this.smoke.emitEnd + 2.0) this.smoke = null; }   // 연기는 세상 시간 (해킹 모드면 느리게)
       if (this.exitOpen() && this.room.exit.box.containsPoint(P.pos)) {
         this.mode = 'clear'; this.clearTime = this.clock.real; this.target = null;
         // 엘리베이터 출구: 들어선 순간 통과 확정(감시 판정 끝) → 문 닫힘·올라감 연출 뒤에 통과 화면 (11/27 본인 요청)

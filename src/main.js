@@ -12,6 +12,7 @@ import { CAMPAIGN, LAB, MENU_ROOM, findStage, isLab, nextStage } from './level/s
 import { buildRoom, withMat, boxGeometry } from './level/build.js';
 import { Doors } from './level/doors.js';
 import { terminalTargets } from './level/terminals.js';
+import { makeSmoke } from './render/smoke.js';
 import { Elevator } from './level/elevator.js';
 import { Devices } from './stealth/devices.js';
 import { Player } from './player/controls.js';
@@ -80,6 +81,9 @@ function buildStage(def) {
   doors = new Doors(scene, room, mk, mkBox);
   elevator = new Elevator(scene, room, mk);   // 출구 엘리베이터 칸 (없는 방이면 빈 것)
   terms = terminalTargets(room, doors, mk, pipe.ribbonMat);   // 단말기 스캔 대상 + 연결 경로 (장면에는 넣지 않고 해킹 패스에서만 그림)
+  // 에어 샤워 소독 연기 (3스테이지, render/smoke.js) — 노즐이 있는 방에서만
+  const AL = room.zones?.airlock;
+  pipe.setSmoke(AL?.nozzles ? makeSmoke(AL.nozzles, new THREE.Box3(new THREE.Vector3(...AL.smoke.min), new THREE.Vector3(...AL.smoke.max))) : null);
   // 집는 물건: 카드키 = 청록 발광 얇은 판 (조작할 수 있는 것 = 청록, 세계 색 규칙) — 주우면 숨김
   itemMeshes = room.items.map(it => { const m = mk(new THREE.BoxGeometry(0.13, 0.012, 0.085), MAT.CYAN); m.position.copy(it.pos); m.rotation.y = 0.4; m.userData.item = it.id; scene.add(m); return m; });
   for (const t of devices.targets()) { t.sel = false; t.avail = 1; }
@@ -153,7 +157,7 @@ addEventListener('keydown', (e) => {
 // 재시작(발각 후): 플레이어는 바로 처음 자리, 장치는 사라졌다가 처음 자리에 다시 생성 (생성 연출 재시작판)
 const restart = () => { if (run.mode !== 'over') return; beginRestartIntro(true, () => run.restart(true)); player.lock(); };
 // 게임 오버 화면의 재시작 / 통과 화면의 '다음 시험실(메인 화면으로)'·'다시 하기' 버튼
-const retryClear = () => { beginRestartIntro(false, () => run.restartStage(true)); player.lock(); };
+const retryClear = () => { beginRestartIntro(false, () => run.restartStage(true, true)); player.lock(); };   // 통과 뒤 다시: 체크포인트가 아니라 처음부터
 document.getElementById('over').addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (act === 'restart') restart();
@@ -275,7 +279,7 @@ async function loadStage(def, { minTime = 0.9, extra = null } = {}) {
  */
 let sceneZone;
 function zoneScene() {
-  pipe.setHackScene(staticMesh, [...devices.targets(), ...terms], doors.meshes().filter(m => m.geometry.attributes.aBMax.array.some(v => v !== 0)));   // 해킹 모드: 레벨·닫힌 문 판 테두리 + 대상 강조
+  pipe.setHackScene(staticMesh, [...devices.targets(), ...run.zoneTerms()], doors.meshes().filter(m => m.geometry.attributes.aBMax.array.some(v => v !== 0)));   // 해킹 모드: 레벨·닫힌 문 판 테두리 + 대상 강조
   pipe.buildCoverageMap(staticMesh, devices.activeSpotCams().map((c, slot) => ({ slot, pos: c.def.pos, baseDir: c.baseDir, sweep: c.def.sweep || 0, inner: c.def.inner, outer: c.def.outer, range: c.def.range ?? 26 })),
     { maxY: room.ceiling - 0.05 });   // 천장 높이 아래의 위를 보는 면만 (방마다 천장 높이가 다름)
   sceneZone = run.zone;
@@ -446,7 +450,7 @@ function step(dt) {
   if (cov) hackLines.update(lastLights, cov, run.lightColliders());
   const covMask = cov ? cov.hatch : null;
   draw(fpCam, { covMask, cctv: false, hatchOwn: -2, alarm: run.alarm, timeScale: clock.scale,
-    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null });
+    hack: run.hackMix, burst: run.burst, wave: run.wave, origin: player.pos, death: run.death ? run.death.fx : null, smoke: run.smoke });
 }
 /** 메인 메뉴 연출 한 프레임: 규칙(발각·조작)은 돌리지 않고 장치만 움직이며, 연출이 고른 카메라로 그림 */
 function stepMenu(dt) {

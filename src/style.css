@@ -250,6 +250,9 @@ body.safe #big.anim, body.safe #big.anim .bt::after { animation: none; }
 #pause .mtitle b { font-size: 18px; letter-spacing: .4em; }
 #pause .mtitle span { color: #e9dcda; opacity: .7; letter-spacing: .12em; }
 #pause .mhelp { background: none; border-left-color: rgba(255,45,56,.5); }
+.menu .mhelp .hk { white-space: nowrap; }   /* '일시 / 정지'처럼 키 설명이 중간에서 줄바꿈되지 않게 (11/29) */
+/* 일시 정지 중에는 해킹 모드 정보 층·게이지를 숨김 — 왼쪽 아래 처리 용량이 조작 안내와 겹쳤음 (11/29) */
+body:has(#pause:not([hidden])) .hack-only, body:has(#pause:not([hidden])) #gauges, body:has(#pause:not([hidden])) #htimers, body:has(#pause:not([hidden])) #tabHint { visibility: hidden; }
 /* 옵션: 같은 왼쪽 자리에 어두운 반투명 판 (설명 글이 많아 판이 있어야 읽힘) */
 #options .oside { background: rgba(12, 6, 6, .78); padding: 18px 18px 16px; border-left: 2px solid var(--mred); gap: 12px; max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; }
 #options .mbtns button { font-size: 20px; }

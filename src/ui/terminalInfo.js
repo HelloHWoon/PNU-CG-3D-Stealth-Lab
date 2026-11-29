@@ -54,10 +54,12 @@ export class TerminalInfo {
     const kindName = T.kind === 'reader' ? '카드 리더' : T.kind === 'keypad' ? '키패드' : '단말기';
     const need = T.kind === 'reader' && !open && !run.items.has(T.item) ? ` · ${esc(run.itemName(T.item))} 필요` : '';
     const act = T.kind === 'keypad' ? `비밀번호 입력 → ${esc(name)} ${vb.act}` : `${esc(name)} ${vb.act}`;
+    // 둘째 줄: 단말기 = '단말기 T-1', 벽 패널(카드 리더·키패드) = '키패드 · 에어 샤워 입구' (기기 이름 + 위치)
+    const who = T.kind ? `${esc(T.short)}${T.where ? ` · ${esc(T.where)}` : ''}` : `${kindName} ${esc(T.short)}`;
     const html = T.kind === 'pickup' ? (aim.near ? `<b>[E]</b>${esc(T.short)} 줍기` : `${esc(T.short)}<small>가까이 가서 [E]</small>`)
-      : open ? `${esc(name)} · ${vb.done}<small>${kindName} ${esc(T.short)}</small>`
-      : aim.near ? `<b>[E]</b>${act}<small>${kindName} ${esc(T.short)}${need}</small>`
-      : `${act}<small>${kindName} ${esc(T.short)}${need} · 가까이 가서 [E]</small>`;
+      : open ? `${esc(name)} · ${vb.done}<small>${who}</small>`
+      : aim.near ? `<b>[E]</b>${act}<small>${who}${need}</small>`
+      : `${act}<small>${who}${need} · 가까이 가서 [E]</small>`;
     setHTML(this.tpLabel, html);
     this.tp.classList.toggle('done', !!open);
     this.tp.classList.toggle('far', !open && !aim.near);
