@@ -21,6 +21,7 @@ import { HACK_ORDER } from '../hack/defs.js';
 import { updateTargets } from '../hack/targeting.js';
 import { DeathSequence } from './death.js';
 import { segmentHitsBox } from '../stealth/detect.js';
+import { exposureEach as expoEach } from '../stealth/detect.js';
 
 const INFO_RANGE = 7;
 // 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음)·문 쪽으로 돌아섬 0~0.9 → 올라감 0.9~4.4 → 어두워짐 3.4~4.4 → 통과 화면
@@ -50,6 +51,7 @@ export class TestRun {
     this.events = [];            // HUD에 띄울 메시지 (ui가 꺼내 감)
     this.sfx = [];               // 소리 신호 이름 (audio/sound.js가 꺼내 감, 11/27)
     this.talks = [];             // 대사 신호 이름 (dialogue/director.js가 꺼내 감, 11/29)
+    this.riseT = []; this.lifeT = 0;
     this.tut = null;             // 1스테이지 빈 공간 튜토리얼 중 { camK, camOn, tabShown } — 몸이 멈추고 발각·상호작용 없음, Tab·시점·분석만
     // 3스테이지 (11/29, 설계 기록 185번)
     this.items = new Set();      // 가진 물건 (카드키)
@@ -114,12 +116,15 @@ export class TestRun {
     // 체크포인트(구역을 넘어간 뒤, 3스테이지 에어 샤워): 처음부터가 아니라 그 지점에서 — 새 게임·스테이지 시작(full)이면 지움
     if (full) this.checkpoint = null;
     this.tut = null;
+    // 대사용 이번 시도 기록 (dialogue/director.js): 살아 있는 실제 시간, 노출 경고가 이어진 시간(장치마다), 해킹 실행 횟수, 카드키 주운 때, 키패드 오답 수
+    this.lifeT = 0; this.riseT = []; this.hacksUsed = 0; this.pickT = null; this.kpWrong = 0; this.clearExpo = 0; this.deathCtx = null;
     const cp = this.checkpoint, s = cp ?? this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch ?? 0);
     this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null; this.elev = null; this.elevator?.reset();
     this.exitView(); this.keypad = null; this.air = null; this.smoke = null;
     this.setZone(cp ? cp.zone : this.room.zones?.start ?? null);
-    if (!cp) {   // 처음부터: 물건 없음, 비밀번호 새로 (재시작하면 다시 '시점 보기'로 알아내야 함 — 해킹 계획이 매번 의미 있게)
+    if (!cp) {   // 처음부터: 물건 없음, 비밀번호 새로
+      this.sawCode = false;   // 시점 보기로 화이트보드 숫자를 봤는가 (대사 X3·X5) (재시작하면 다시 '시점 보기'로 알아내야 함 — 해킹 계획이 매번 의미 있게)
       this.items.clear();
       this.password = this.room.whiteboard ? String(Math.floor(Math.random() * 10000)).padStart(4, '0') : null;
     }
@@ -134,7 +139,7 @@ export class TestRun {
    *  · 'elevDoor' 엘리베이터 문(위치·음높이 함께: { name, pos, rate }) (audio/sound.js). 스캔·상승·맵 생성 소리는 상태를 보고 소리 쪽에서 냄 */
   cue(name, extra = null) { this.sfx.push(extra ? { name, ...extra } : name); }
   /** 대사 신호 (dialogue/director.js): 'title' · 'exitOpen' · 'noCap' · 'readerDenied' · 'pickup' · 'keypadWrong' · 'airStart' · 'airDone' */
-  talk(name) { this.talks.push(name); }
+  talk(name) { this.talks.push(name); }   // 문자열 또는 { name, ... }
 
   // ---- 입력에서 부르는 동작 ----
   toggleHack() {
@@ -163,7 +168,7 @@ export class TestRun {
     // 3스테이지 상호작용 (11/29): 물건 줍기 / 카드 리더(물건 필요) / 키패드(비밀번호 입력 창)
     if (T.kind === 'pickup') {
       if (this.items.has(T.item)) return;
-      this.items.add(T.item); this.cue('pickup'); this.talk('pickup');
+      this.items.add(T.item); this.cue('pickup'); this.talk('pickup'); this.pickT = this.lifeT;
       this.events.push({ type: 'pickup', name: T.short });
       return;
     }
@@ -182,7 +187,7 @@ export class TestRun {
       if (door.id === this.room.exit.door) this.talk('exitOpen');
     }
     else {   // 상호작용할 수 없음 (지금은 '이미 연 단말기'뿐 — 나중에 열쇠·카드키 조건도 여기서 같은 소리로)
-      this.cue('deny');
+      this.cue('deny'); if (this.doors.isOpen(door.id)) this.talk('termAgain');
       this.say(`${t.term.short}: ${door.name}${this.doors.isOpen(door.id) ? ` 이미 ${door.verb.done}` : ' 여는 중'}`);
     }
   }
@@ -197,6 +202,7 @@ export class TestRun {
     const r = this.hack.apply(id, t, this.hackCtx());
     if (r.ok) {
       this.burst = Math.max(this.burst, 0.6); this.cue('hackApply');
+      this.hacksUsed++; this.talk({ name: 'hackOk', kind: t.kind, view: !!r.effect?.view });
       if (r.effect?.view) this.enterView(t, r.effect.duration);
       else this.say(`${t.name} — ${r.stats.duration}초 강제 종료`);
     }
@@ -235,7 +241,7 @@ export class TestRun {
       const door = this.doors.byId[k.term.opens];
       this.doors.open(door.id); this.cue('keypadOk'); this.keypad = null;   // 비밀번호 맞음 (11/29 본인: question_004)
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: k.term.short, exit: false });
-    } else { this.cue('deny'); this.talk('keypadWrong'); this.say(`${k.term.short}: 비밀번호가 틀림`); k.entry = ''; }
+    } else { this.cue('deny'); this.kpWrong++; this.talk({ name: 'keypadWrong', n: this.kpWrong }); this.say(`${k.term.short}: 비밀번호가 틀림`); k.entry = ''; }
   }
   keypadBack() { if (this.keypad) this.keypad.entry = this.keypad.entry.slice(0, -1); }
 
@@ -265,6 +271,22 @@ export class TestRun {
 
   /** 발각: 장치 i의 게이지가 가득 참 → 연출 시작 (해킹 모드였으면 '신호가 끊기듯' 바로 일반 화면으로) */
   die(i, lights, fpCam) {
+    // 발각 원인 기록 (대사 고르기 — dialogue/director.js): 무엇을 하던 중이었나, 해킹이 막 풀렸나, 앉았으면 살았나, 공중이었나 …
+    {
+      const P = this.player, L = lights[i], dev = L.src, w = this.clock.world, P0 = CONFIG.player;
+      let crouchSafe = false;
+      if (P.crouchT < 0.5 && P.onGround) {   // 같은 자리에서 앉은 자세(표본점 높이 × 앉은 키/선 키)였다면 이 장치가 봤을까
+        const hs = CONFIG.detect.sampleHeights.map(h => h * P0.crouchHeight / P0.height);
+        crouchSafe = expoEach([L], P.pos, this.lightColliders(), hs)[0] <= CONFIG.detect.minSeen;
+      }
+      this.deathCtx = {
+        name: L.name, kind: dev.def.path ? 'drone' : 'cctv', pos: P.pos.clone(),
+        keypad: !!this.keypad, viewing: !!this.viewing, hack: this.mode === 'hack', air: !P.onGround, crouchSafe,
+        recentOn: dev.offUntil > 0 && w - dev.offUntil >= 0 && w - dev.offUntil <= 1.5,   // 강제 종료가 풀린 지 1.5초(세상 시간) 안
+        exitOpen: this.exitOpen() && !!this.elevator?.active, lifeT: this.lifeT ?? 99, cp: !!this.checkpoint,
+        sincePick: this.pickT != null ? this.lifeT - this.pickT : Infinity, warnT: this.riseT?.[i] ?? 0,
+      };
+    }
     this.exitView(); this.keypad = null;
     this.detections++;
     this.mode = 'dead'; this.hackMix = 0; this.burst = 0; this.target = null;
@@ -305,7 +327,8 @@ export class TestRun {
     this.elevator.setY(y);
     // 앉은 채 들어서면 일어섬 (11/29 본인 요청): 연출 중에는 몸 갱신(P.update)이 돌지 않아 crouch = false만으로는 키가 그대로였음 → 여기서 직접 (실제 시간)
     if (P.crouchT > 0) { P.crouch = false; P.crouchT = Math.max(0, P.crouchT - dt / CONFIG.player.crouchTime); }
-    P.pos.y = e.y0 + y; P.vy = 0; P.sync();                  // 몸은 칸과 함께 (시점은 마우스로 계속 돌아감)
+    if (e.air > 0) { e.avy -= CONFIG.player.gravity * dt; e.air = Math.max(0, e.air + e.avy * dt); }   // 공중이었으면 중력으로 칸 바닥까지
+    P.pos.y = e.y0 + y + e.air; P.vy = 0; P.onGround = e.air <= 0; P.sync();                  // 몸은 칸과 함께 (시점은 마우스로 계속 돌아감)
     if (k > 0 && k < 1) P.camera.position.y += Math.sin(e.t * 47) * 0.004 * (1 - k);   // 출발할 때 살짝 떨림
     e.fade = THREE.MathUtils.smoothstep(e.t, ELEV.fade[0], ELEV.fade[1]);
     if (!e.done && e.t >= ELEV.fade[1]) { e.done = true; this.events.push({ type: 'clear', dark: true }); }
@@ -387,8 +410,10 @@ export class TestRun {
       const D = CONFIG.detect;
       const seen = exposureEach(lights, P.pos, this.lightColliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
       let full = -1, top = 0, topAmt = 0, who = -1;
+      this.lifeT = (this.lifeT ?? 0) + dt;
       lights.forEach((L, i) => {
         const a = seen[i], e = this.expoBy[i] ?? 0;
+        this.riseT[i] = a > D.minSeen ? (this.riseT[i] ?? 0) + dt : 0;   // 경고음(노출 게이지가 오르는 소리)이 이어진 실제 시간
         const n = a > D.minSeen ? Math.min(1, e + wdt * D.rise * (D.riseBase + a)) : Math.max(0, e - wdt * D.fall);
         this.expoBy[i] = n;
         if (n >= 1 && full < 0) full = i;
@@ -400,10 +425,12 @@ export class TestRun {
       this.stepAirlock(dt);
       if (this.smoke) { this.smoke.t += wdt; if (this.smoke.t > this.smoke.emitEnd + 2.0) this.smoke = null; }   // 연기는 세상 시간 (해킹 모드면 느리게)
       if (this.exitOpen() && this.room.exit.box.containsPoint(P.pos)) {
-        this.mode = 'clear'; this.clearTime = this.clock.real; this.target = null;
+        this.mode = 'clear'; this.clearTime = this.clock.real; this.target = null; this.clearExpo = this.expo;   // 아슬아슬하게 탔나 (대사 XC3)
         // 엘리베이터 출구: 들어선 순간 통과 확정(감시 판정 끝) → 문 닫힘·올라감 연출 뒤에 통과 화면 (11/27 본인 요청)
         if (this.elevator?.active) {
-          this.elev = { t: 0, y0: P.pos.y, fade: 0, done: false, x0: P.pos.x, z0: P.pos.z, yaw0: P.yaw, pitch0: P.pitch };
+          // 공중(점프 중)에 들어서도 칸 바닥으로 내려옴 (11/29 본인: 공중에 멈춘 채 올라갔음) — y0 = 발밑 바닥, air = 그 위 높이·vy로 계속 떨어짐
+          const g = P.groundAt(P.pos.x, P.pos.z, P.pos.y), y0 = Number.isFinite(g) ? g : 0;
+          this.elev = { t: 0, y0, air: Math.max(0, P.pos.y - y0), avy: P.vy, fade: 0, done: false, x0: P.pos.x, z0: P.pos.z, yaw0: P.yaw, pitch0: P.pitch };
           this.doors.close(this.room.exit.door); P.crouch = false;
           this.cue('elevDoor', { pos: this.doors.byId[this.room.exit.door].center, rate: 0.88 });   // 닫힘은 조금 낮게
         }

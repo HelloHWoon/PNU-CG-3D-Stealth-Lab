@@ -37,7 +37,6 @@ export class HackPanel {
       + (t.dev.analyzed ? `<div class="kv"><span>스캔</span><em class="on">완료 · 바닥에 연결 경로</em></div>`
         : `<div class="kv"><span>스캔</span><em>스캔 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
     if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
-    if (noHack) return;
   }
 
   update(run, cam) {
@@ -87,6 +86,7 @@ export class HackPanel {
       + (t.dev.analyzed ? `<div class="kv"><span>분석</span><em class="on">완료 · 감시 범위 표시</em></div>`
         : `<div class="kv"><span>분석</span><em>분석 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
     if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
+    if (noHack) return;   // 해킹 차단 시험실: 정보 창만
 
     // 해킹 창 (오른쪽): 고른 줄은 채워진 띠, 쓸 수 없는 줄은 흐리게 + 이유
     const H0 = run.hack;

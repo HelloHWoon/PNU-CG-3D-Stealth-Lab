@@ -161,7 +161,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') { if (bench.active) bench.active = false; else bench.start(performance.now(), settingLabel()); }
 });
 // 재시작(발각 후): 플레이어는 바로 처음 자리, 장치는 사라졌다가 처음 자리에 다시 생성 (생성 연출 재시작판)
-const restart = () => { if (run.mode !== 'over') return; beginRestartIntro(true, () => run.restart(true)); player.lock(); };
+const restart = () => { if (run.mode !== 'over') return; beginRestartIntro(true, () => run.restart(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); player.lock(); };
 // 게임 오버 화면의 재시작 / 통과 화면의 '다음 시험실(메인 화면으로)'·'다시 하기' 버튼
 const retryClear = () => { beginRestartIntro(false, () => run.restartStage(true, true)); player.lock(); };   // 통과 뒤 다시: 체크포인트가 아니라 처음부터
 document.getElementById('over').addEventListener('click', (e) => {
@@ -232,7 +232,7 @@ const menu = new Menu({
   onLab: (def) => playStage(def, { lab: isLab(def) }),   // 개발 모드로 고른 캠페인 스테이지는 캠페인처럼(통과하면 다음 스테이지)
   onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
-  onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
+  onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
   onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab) menu.showLab(); },
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run, sound }); },
@@ -349,7 +349,7 @@ function frame(now) {
   sound.update(dt, run, player, screen === 'game' && !paused && !intro.active, screen === 'game' && !paused ? intro : null);
   // 대사 음성: 일시 정지면 멈춘 곳에서 멈추고, 풀리면 그 자리부터 (메인 화면으로 나가면 director.resetStage가 끊음)
   if (screen === 'game' && paused) radio.pause(); else radio.resume();
-  if (screen === 'game') director.update(dt, run, { playing: !paused, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef) });
+  if (screen === 'game') director.update(dt, run, { playing: !paused, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef), intro: intro.active });
   document.body.classList.toggle('intro', intro.active && screen === 'game');
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));

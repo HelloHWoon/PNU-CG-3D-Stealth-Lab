@@ -37,7 +37,9 @@ export class DeathSequence {
     // 피벗 = 발밑 땅 (공중에서 들켰으면 그 아래 바닥)
     const g = player.groundAt(player.pos.x, player.pos.z, player.pos.y);
     this.pivot = new THREE.Vector3(player.pos.x, Number.isFinite(g) ? g : 0, player.pos.z);
-    this.H = eye.y - this.pivot.y;                                   // 피벗에서 눈까지 (막대 길이 L)
+    // 공중(점프 중)에서 들켰으면 (11/29 본인: 공중에 멈춘 채 쓰러졌음) 먼저 중력으로 땅까지 떨어짐 — 막대 길이는 선 키(발 → 눈)
+    this.H = eye.y - player.pos.y;                                   // 발에서 눈까지 (막대 길이 L)
+    this.air = Math.max(0, player.pos.y - this.pivot.y); this.avy = player.vy;   // 땅 위 높이·세로 속도 (실제 시간으로 떨어짐)
     // 넘어질 방향: 시선 기준 오른쪽 → 왼쪽 → 뒤 → 앞 중 막히지 않은 쪽
     const yaw1 = this.yaw0 + this.dyaw, f = new THREE.Vector3(-Math.sin(yaw1), 0, -Math.cos(yaw1)), r = new THREE.Vector3(-f.z, 0, f.x);
     const reach = Math.max(0.6, this.H) + 0.25, free = (d) => [0.35, 0.9].every(h => {
@@ -60,6 +62,7 @@ export class DeathSequence {
   /** dt = 실제 시간. 카메라를 직접 놓는다 */
   update(dt, cam) {
     const D = DEATH, t = (this.t += dt);
+    if (this.air > 0) { this.avy -= 14 * dt; this.air = Math.max(0, this.air + this.avy * dt); }   // 중력 = CONFIG.player.gravity
     // A: 시선이 장치 쪽으로
     const a = ease3(t / D.look);
     let yaw = this.yaw0 + this.dyaw * a, pitch = THREE.MathUtils.lerp(this.pitch0, this.pitch1, a);
@@ -87,7 +90,7 @@ export class DeathSequence {
     this.e.set(pitch, yaw, roll); this.qView.setFromEuler(this.e);
     cam.quaternion.copy(this.qFall).multiply(this.qView);
     const drop = this.slump ? 0.55 * ease3(ramp(t, D.fallAt, D.fallAt + 0.5)) : 0;      // 주저앉기: 눈높이가 내려감
-    cam.position.set(0, this.H - drop, 0).applyQuaternion(this.qFall).add(this.pivot);
+    cam.position.set(0, this.H - drop, 0).applyQuaternion(this.qFall).add(this.pivot); cam.position.y += this.air;
     cam.updateMatrixWorld();
     // 화면 효과 (합성 셰이더 DEATH 판): 빨강, 찢김, 전원 차단
     this.fx.red = 0.35 * a + 0.55 * ramp(t, D.look, D.fallAt);
@@ -99,7 +102,7 @@ export class DeathSequence {
   }
   /** 몸(감시 카메라 화면·그림자에 보이는 BODY 레이어)도 같은 피벗 회전으로 쓰러뜨림 */
   bodyPose(body, yaw) {
-    body.position.copy(this.pivot);
+    body.position.copy(this.pivot); body.position.y += this.air;
     body.quaternion.copy(this.qFall).multiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
   }
 }

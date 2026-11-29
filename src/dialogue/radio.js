@@ -18,24 +18,30 @@ export class Radio {
   }
   get busy() { return !!this.cur || this.queue.length > 0; }
   /** 대기열에 넣기. wait = 차례가 와도 이만큼 더 기다림(초), front = 대기열·지금 줄을 끊고 먼저, onStart/onEnd = 그 줄이 시작·끝날 때 */
-  say(id, { wait = 0, front = false, onStart = null, onEnd = null } = {}) {
+  //  expire = 상황 대사: 넣은 뒤 (wait + expire)초 안에 시작 못 하면 버림 — 늦게 나오면 상황과 안 맞음
+  say(id, { wait = 0, front = false, onStart = null, onEnd = null, expire = null } = {}) {
     if (!LINES[id]) { console.warn(`대사 없음: ${id}`); return; }
-    const e = { id, wait, onStart, onEnd };
+    const e = { id, wait, onStart, onEnd, expire: expire == null ? null : wait + expire, age: 0 };
     if (front) { this.clear(); this.gap = 0; }
     this.queue.push(e);
   }
   /** 지금 줄·대기열을 모두 끊음 (건너뛰기·발각·스테이지 바꾸기) — 끊긴 줄의 onEnd는 부르지 않음 */
   clear() {
+    if (this.cur) this.endAt = performance.now();
     this.cur?.voice?.stop(); this.cur = null; this.queue.length = 0; this.paused = false;
     this.show(null);
   }
   /** 일시 정지: 지금 줄의 음성을 멈춘 곳에서 멈춤(자막도 그대로 두고 시간이 안 흐름 — update를 부르지 않음). 풀리면 그 자리부터 */
   pause() { if (this.paused) return; this.paused = true; this.cur?.voice?.pause(); }
   resume() { if (!this.paused) return; this.paused = false; this.cur?.voice?.resume(); }
+  /** 마지막 줄이 끝난 뒤 지난 초 (재시작 대사: 발각 대사 직후면 생략) */
+  sinceEnd() { return this.cur ? 0 : (performance.now() - (this.endAt ?? -1e9)) / 1000; }
   update(dt) {
+    for (const q of this.queue) q.age += dt;
+    while (this.queue.length && this.queue[0].expire != null && this.queue[0].age > this.queue[0].expire) this.queue.shift();
     if (this.cur) {
       this.cur.t += dt;
-      if (this.cur.t >= this.cur.dur) { const e = this.cur; this.cur = null; this.gap = GAP; this.show(null); e.onEnd?.(); }
+      if (this.cur.t >= this.cur.dur) { const e = this.cur; this.cur = null; this.gap = GAP; this.endAt = performance.now(); this.show(null); e.onEnd?.(); }
       return;
     }
     if (this.gap > 0) { this.gap -= dt; return; }
