@@ -473,7 +473,7 @@ let lastView = null;
 function perfText() {
   const o = pipe.opts, now = performance.now();
   return `${fps.toFixed(0)} fps · 화면 ${pipe.screenW}×${pipe.screenH} · 3D ${pipe.w}×${pipe.h} · SSAO ${pipe.hw}×${pipe.hh} · 부피광 ${pipe.vw}×${pipe.vh}\n${pipe.timer.text(fps)}\n`
-    + `[U] 3D 해상도 ${Math.round(o.scale * 100)}% · [M] MSAA ${o.msaa} · [O] AO ${o.ao ? '켬' : '끔'} · [V] 부피광 ${o.volume ? '켬' : '끔'} · [J] 부피광 해상도 ${o.volScale} · [K] 원뿔당 표본 ${o.volSteps} · [Z] 깊이 사전 패스 ${o.zpre ? '켬' : '끔'} · [L] 빛 컬링 ${o.lightCull ? '켬' : '끔'} (그린 빛 ${pipe.lightDrawn}/${pipe.lightOn.filter(Boolean).length})\n${bench.text(now)}`;
+    + `[U] 3D 해상도 ${Math.round(o.scale * 100)}% · [M] MSAA ${o.msaa} · [O] AO ${o.ao ? '켬' : '끔'} · [V] 부피광 ${o.volume ? '켬' : '끔'} · [J] 부피광 해상도 ${o.volScale} · [K] 원뿔당 표본 ${o.volSteps} · [Z] 깊이 사전 패스 ${o.zpre ? '켬' : '끔'} · [L] 빛 컬링 ${o.lightCull ? '켬' : '끔'} (그린 빛 ${pipe.lightDrawn}/${pipe.lightOn.filter(Boolean).length})\n마우스: ${player.mg.raw === true ? '원시 입력' : player.mg.raw === false ? '보통 잠금(원시 입력 지원 안 함)' : '확인 중'} · 튐 버림 ${player.mg.dropped}번${player.mg.dropped ? ` (마지막 ${Math.round(player.mg.last)} px)` : ''}\n${bench.text(now)}`;
 }
 requestAnimationFrame(frame);
 

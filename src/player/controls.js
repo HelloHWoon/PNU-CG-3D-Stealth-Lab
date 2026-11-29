@@ -34,15 +34,32 @@ export class Player {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    // 마우스 튐 막기 (11/29): ① 원시 입력으로 잠금 ② 잠금 직후 lockGraceMs 동안 버림 ③ 한 이벤트만 크게 튄 값 버림 (이유는 config.js)
+    //  버린 횟수·마지막 값은 F3 성능 표시에 (튐이 실제로 몇 번 일어나는지 노트북에서 확인)
+    this.mg = { ema: 0, until: 0, dropped: 0, last: 0, raw: null };
+    document.addEventListener('pointerlockchange', () => { if (this.locked) { this.mg.until = performance.now() + CONFIG.player.lockGraceMs; this.mg.ema = 0; } });
     addEventListener('mousemove', (e) => {
       if (!this.locked || !this.canLook) return;
-      const k = CONFIG.player.mouse * this.lookScale * this.sens;   // sens = 옵션의 마우스 감도 배율
+      const g = this.mg, P = CONFIG.player;
+      if (performance.now() < g.until) return;
+      const m = Math.hypot(e.movementX, e.movementY);
+      if (m > P.spikeAbs && m > P.spikeRatio * (g.ema + 8)) { g.dropped++; g.last = m; return; }
+      g.ema = g.ema * 0.6 + m * 0.4;
+      const k = P.mouse * this.lookScale * this.sens;   // sens = 옵션의 마우스 감도 배율
       this.yaw -= e.movementX * k;
       this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * k, -1.3, 1.3);
     });
   }
   get locked() { return document.pointerLockElement === this.dom; }
-  lock() { this.dom.requestPointerLock?.()?.catch?.(() => {}); }
+  /** 마우스 잠금: 원시 입력(unadjustedMovement)을 먼저 시도, 지원하지 않으면(NotSupportedError) 보통 잠금 */
+  lock() {
+    const plain = () => { this.mg.raw = false; this.dom.requestPointerLock?.()?.catch?.(() => {}); };
+    if (!CONFIG.player.rawMouse || this.mg.raw === false) { plain(); return; }
+    let p;
+    try { p = this.dom.requestPointerLock?.({ unadjustedMovement: true }); } catch { plain(); return; }
+    if (p?.then) p.then(() => { this.mg.raw = true; }, (err) => { if (err?.name === 'NotSupportedError') plain(); });
+    else this.mg.raw = null;   // 옛 브라우저: 약속(Promise)을 돌려주지 않음 — 옵션이 무시되었을 수 있음
+  }
 
   place(x, z, yaw, pitch = 0) {
     this.pos.set(x, 0, z); this.yaw = yaw; this.pitch = pitch;

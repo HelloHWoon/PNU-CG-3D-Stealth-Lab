@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { MAT } from '../render/mat.js';
 import { LAYER } from '../render/pipeline.js';
+const HAND_SCALE = 0.37;   // 1인칭 장치를 눈 중심으로 줄이는 비율 (아래 handRoot 설명)
 
 const UPV = new THREE.Vector3(0, 1, 0);
 
@@ -41,7 +42,11 @@ export function makeRobot(scene, fpCam, mk) {
       c.position.set(0, 0.0385, z0 - i * (len + gap) - len * f / 2);   // 아래(+z)부터 위(−z)로 쌓음
     });
   }
-  fpCam.add(hand);
+  // 1인칭 장치가 벽·물체를 뚫고 들어가던 문제 (11/29 본인 지적): 장치는 눈에서 0.45~0.76 m 앞인데 벽은 충돌 반지름 0.32 m까지 다가옴.
+  //  → 장치와 그 위치를 카메라(눈)를 중심으로 같은 비율로 줄임: 원근 투영에서 눈을 중심으로 한 확대·축소는 화면에 똑같이 보임(크기 ∝ 크기/거리).
+  //  줄인 뒤 가장 먼 점이 약 0.28 m → 충돌 원 안이라 몸 높이의 상자·벽에 닿지 않음 (가까운 면 0.05 m보다는 멂). 손 흔들림·발각 때 떨어지는 움직임도 그대로 줄어 같게 보임
+  const handRoot = new THREE.Group(); handRoot.scale.setScalar(HAND_SCALE); handRoot.add(hand);
+  fpCam.add(handRoot);
 
   return {
     body, hand,

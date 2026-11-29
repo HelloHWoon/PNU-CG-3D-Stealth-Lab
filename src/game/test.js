@@ -292,6 +292,8 @@ export class TestRun {
     const k = THREE.MathUtils.clamp((e.t - ELEV.rise[0]) / (ELEV.rise[1] - ELEV.rise[0]), 0, 1);
     const y = this.elevator.spec.rise * Math.pow(k, 1.6);   // 점점 빨라지며 올라감
     this.elevator.setY(y);
+    // 앉은 채 들어서면 일어섬 (11/29 본인 요청): 연출 중에는 몸 갱신(P.update)이 돌지 않아 crouch = false만으로는 키가 그대로였음 → 여기서 직접 (실제 시간)
+    if (P.crouchT > 0) { P.crouch = false; P.crouchT = Math.max(0, P.crouchT - dt / CONFIG.player.crouchTime); }
     P.pos.y = e.y0 + y; P.vy = 0; P.sync();                  // 몸은 칸과 함께 (시점은 마우스로 계속 돌아감)
     if (k > 0 && k < 1) P.camera.position.y += Math.sin(e.t * 47) * 0.004 * (1 - k);   // 출발할 때 살짝 떨림
     e.fade = THREE.MathUtils.smoothstep(e.t, ELEV.fade[0], ELEV.fade[1]);
