@@ -345,3 +345,127 @@ body.hack #skipHint { color: #b9a9a5; }
 @keyframes tabBlink { 50% { background: rgba(255, 106, 61, .55); } }
 body.safe #tabHint.blink { animation: none; }
 body.nohack #cap, body.nohack #thacks, body.nohack #tline2 { display: none !important; }   /* 1스테이지: 해킹 창·처리 용량 없음 */
+
+/* ===================== 11/29 2차 UI 개편 (본인: '게임답게, 더 눈에 잘 보이게') =====================
+   두 시점: 플레이 중 = 로봇의 눈(어두운 반투명 판 + 왼쪽 색 띠 + 키 아이콘), 결과 = 연구원의 시험 보고서(흰 종이)
+   글자 크기는 화면 높이에 비례(1080p 기준 최소 16 px). 색: 검정 판 = 중립, 빨강 = 위험, 주황 = 해킹, 청록 = 조작할 수 있는 것 */
+:root { --fs: clamp(15px, 1.6vh, 22px); --fs-s: clamp(12px, 1.25vh, 17px); --plate: rgba(12, 12, 14, .82); --cyan: #4fe3ea; --orange: #ff6a3d; }
+/* 키 아이콘 (모든 안내 공통 — input/keymap.js kbd) */
+kbd { display: inline-block; min-width: 1.25em; padding: .05em .42em .1em; margin: 0 .12em; font: 600 .88em/1.25 var(--mono); text-align: center; letter-spacing: 0;
+  color: #fff; background: rgba(255, 255, 255, .1); border: 1.5px solid rgba(255, 255, 255, .85); border-bottom-width: 3px; border-radius: 4px; vertical-align: .05em; box-sizing: border-box; }
+.khint { font-size: var(--fs); padding: .5em 1em; letter-spacing: .06em; background: var(--plate); color: #f2f2f2; border-left: 3px solid var(--orange); }
+.khint b { all: unset; }
+#tabHint { bottom: 7vh; }
+#keyHint { bottom: 7vh; } #keyHint.up { bottom: calc(7vh + 3.4em); }
+#skipHint { top: 2.2vh; right: 2vw; font-size: var(--fs-s); color: #eee; border-left-color: #aaa; }
+body.hack #skipHint { color: #eee; }
+/* 짧은 알림 */
+#msg { font-size: var(--fs); font-weight: 400; background: var(--plate); color: #f2f2f2; padding: .45em 1em; border-radius: 0; border-left: 3px solid #ddd; top: 15%; }
+body.hack #msg { background: rgba(20, 4, 3, .85); border-left-color: var(--orange); }
+/* 단말기 안내: 크게 + 청록 키 */
+#tprompt .tpl { font-size: var(--fs); padding: .4em .9em; background: var(--plate); border-left: 3px solid var(--cyan); }
+#tprompt .tpl kbd { color: var(--cyan); border-color: var(--cyan); margin-right: .5em; }
+#tprompt .tpl small { font-size: var(--fs-s); color: #c8d2d4; }
+#tprompt .tpl small kbd { font-size: .9em; color: #ddd; border-color: #bbb; margin: 0 .15em; }
+#tprompt .tpb i { border-width: 3px; width: 18px; height: 18px; }
+/* 장치 위 노출 게이지: 크게 */
+.gauge { width: 96px; }
+.gauge .nm { font-size: var(--fs-s); padding: 1px 6px; background: var(--plate); color: #fff; }
+.gauge .gb { width: 96px; height: 9px; background: rgba(12, 12, 14, .55); outline: 1.5px solid rgba(0, 0, 0, .7); }
+/* 방향 감지 표시: 조준점 둘레 반지름 9vh, 쐐기 안쪽이 노출만큼 차오름 */
+#ddir { left: 50%; top: 50%; width: 0; height: 0; }
+#ddir .dd { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform .08s linear; }
+#ddir .dd .w { position: absolute; left: -14px; top: calc(-9vh - 26px); width: 28px; height: 22px; clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+  background: rgba(20, 20, 20, .55); transform: scale(calc(.85 + .5 * var(--e, 0))); transform-origin: 50% 100%; }
+#ddir .dd .w b { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--red); }
+#ddir .dd.hot .w b { background: #ff2a2a; } #ddir .dd.hot .w { background: rgba(120, 0, 0, .7); }
+body.dead #ddir, body.cam #ddir { display: none; }
+/* 목표 알림 */
+#goalToast { left: 2vw; top: 3vh; max-width: min(640px, 70vw); font-size: var(--fs); padding: .55em 1em; background: var(--plate); color: #f2f2f2; border-left: 3px solid #f2f2f2;
+  animation: goalIn .35s ease-out; transition: opacity .5s; }
+#goalToast span { display: block; font: 600 var(--fs-s) var(--mono); letter-spacing: .3em; color: #aaa; margin-bottom: .2em; }
+#goalToast.out { opacity: 0; }
+@keyframes goalIn { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+body.dead #goalToast { display: none; }
+/* 해킹 모드 정보 층: 크게 */
+#hinfo .k { font-size: var(--fs-s); } #hinfo .g { font-size: var(--fs); } #hinfo .a { font-size: var(--fs-s); }
+#hackTag { font-size: var(--fs-s); }
+#hdet { font-size: var(--fs-s); }
+#cap .lab { font-size: var(--fs-s); }
+#tinfo, #thacks { font-size: calc(var(--fs-s) * .95); }
+#tinfo kbd, #thacks kbd { font-size: .85em; }
+/* 키패드: 크게 */
+#keypad .kt { font-size: var(--fs); } #keypad .kh { font-size: var(--fs-s); line-height: 1.9; }
+#camHint { font-size: var(--fs-s); }
+/* 발각: 원인 한 줄 + 이 시험실 발각 횟수 */
+#big .bh .cause { display: inline-block; font: 400 var(--fs) var(--font); letter-spacing: .08em; padding: .35em .9em; background: rgba(211, 18, 27, .9); color: #fff; opacity: 1; }
+#big.detected .bh { opacity: 1; margin-top: 18px; }
+#over .ostat { font-size: var(--fs); letter-spacing: .1em; margin-bottom: 14px; color: #f3e6e2; } #over .ostat b { font-family: var(--mono); font-weight: 400; color: #fff; }
+#over button { font-size: var(--fs); }
+#over .dim { margin-top: 4px; } #over .dim kbd { color: #f3e6e2; border-color: #b9908a; }
+#over .khint { margin-top: 18px; }
+/* 연구원 무전 자막: 화자 아이콘 + 말하는 동안 파형 */
+#radio { font-size: calc(var(--fs) * 1.05); bottom: 15vh; align-items: center; }
+#radio .av { flex: none; width: 1.9em; height: 1.9em; display: grid; place-items: center; font: 600 .8em var(--mono); color: #111; background: #e8e8e8; border-radius: 50%; }
+#radio.b .av { background: #9aa1a8; }
+#radio .who { display: grid; gap: 3px; font-size: .62em; }
+#radio .wave { display: flex; gap: 2px; height: 9px; align-items: flex-end; }
+#radio .wave b { width: 3px; background: currentColor; animation: wv .5s ease-in-out infinite alternate; }
+#radio .wave b:nth-child(2) { animation-delay: .12s; } #radio .wave b:nth-child(3) { animation-delay: .24s; } #radio .wave b:nth-child(4) { animation-delay: .06s; }
+@keyframes wv { from { height: 2px; } to { height: 9px; } }
+body.safe #radio .wave b { animation: none; height: 5px; }
+/* 옵션: 언어 · 조작 설정 */
+#options #optLang { grid-template-columns: repeat(2, 1fr); }
+#options .keys { display: grid; gap: 4px; }
+#options .krow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+#options .krow button { font: 400 13px var(--font); min-width: 96px; padding: 4px 10px; background: rgba(255, 255, 255, .1); color: #f0e6e4; border: 0; cursor: pointer; }
+#options .krow button:hover, #options .krow button:focus-visible { background: rgba(255, 255, 255, .2); outline: none; }
+#options .krow button.wait { background: var(--orange); color: #111; }
+#options .krow button.sub { min-width: 0; font-size: 12px; }
+#options .krow .knote { font-size: 12px; color: #ffb59c; }
+.menu .mhelp kbd { font-size: 11px; border-width: 1px; border-bottom-width: 2px; padding: 0 .35em; }
+/* ===== 결과 보고서 (흰 종이 문서) ===== */
+#report { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; pointer-events: auto; background: rgba(8, 8, 10, .35); }
+#report .rp { width: min(1100px, 94vw); max-height: 94vh; overflow: auto; box-sizing: border-box; padding: clamp(16px, 2.6vh, 30px) clamp(18px, 2.4vw, 36px);
+  background: #f4f3ef; color: #151515; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); border-top: 6px solid #151515; }
+#report.in .rp { animation: repIn .45s cubic-bezier(.2, .8, .2, 1); }
+@keyframes repIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+#report .rtop { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 1.5px solid #151515; padding-bottom: 12px; }
+#report .rk { font: 600 var(--fs-s) var(--mono); letter-spacing: .3em; color: #666; }
+#report .rt { font-size: clamp(24px, 3.4vh, 40px); letter-spacing: .06em; margin-top: 4px; }
+#report .stamp { flex: none; display: grid; place-items: center; width: clamp(76px, 10vh, 112px); height: clamp(76px, 10vh, 112px); border: 4px solid #d3121b; color: #d3121b; border-radius: 50%;
+  font: 600 clamp(34px, 5vh, 56px)/1 var(--mono); transform: rotate(-10deg); opacity: .92; position: relative; padding-bottom: .22em; box-sizing: border-box; }
+#report .stamp small { position: absolute; bottom: 9%; font: 600 10px var(--mono); letter-spacing: .3em; }
+#report.in .stamp { animation: stampIn .35s .35s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes stampIn { from { transform: rotate(-10deg) scale(2.2); opacity: 0; } to { transform: rotate(-10deg) scale(1); opacity: .92; } }
+#report .stamp.g-S { color: #151515; border-color: #151515; }
+#report .rbody { display: grid; grid-template-columns: auto 1fr; gap: clamp(16px, 2vw, 30px); margin-top: 16px; align-items: start; }
+#report .rmap canvas { display: block; border: 1.5px solid #151515; }
+#report .rleg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 6px; color: #444; }
+#report .rleg span::before { content: ''; display: inline-block; width: 14px; height: 0; border-top: 2.5px solid #111; vertical-align: middle; margin-right: 5px; }
+#report .rleg .l-old::before { border-top-color: rgba(0, 0, 0, .25); } #report .rleg .l-cam::before { height: 10px; border: 0; background: rgba(211, 18, 27, .18); }
+#report .rleg .l-det::before { border: 0; content: '✕'; color: #d3121b; width: auto; height: auto; line-height: 1; font-weight: 700; } #report .rleg .l-hack::before { border: 0; width: 9px; height: 9px; border-radius: 50%; background: #ff6a3d; }
+#report .rside { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-content: start; }
+#report .rs { display: grid; gap: 2px; padding: 8px 10px; background: #e9e8e3; }
+#report .rs span { font-size: 12px; letter-spacing: .12em; color: #666; } #report .rs b { font: 400 clamp(20px, 2.6vh, 30px) var(--mono); }
+#report .rline, #report .rnote, #report .rgrade { grid-column: 1 / -1; }
+#report .rline span, #report .rnote span { display: block; font-size: 12px; letter-spacing: .12em; color: #666; margin-bottom: 6px; }
+#report .tl { position: relative; height: 14px; background: #ddd; border-left: 2px solid #151515; border-right: 2px solid #151515; }
+#report .tl i { position: absolute; top: 2px; width: 3px; height: 10px; margin-left: -1px; background: #151515; }
+#report .tl .m-det { background: #d3121b; width: 5px; top: -2px; height: 18px; } #report .tl .m-hack { background: #ff6a3d; } #report .tl .m-pick { background: #12b5bd; }
+#report .rnote { font-size: var(--fs); padding: 10px 12px; border-left: 3px solid #151515; background: #fff; }
+#report .rgrade { font-size: 11.5px; color: #777; line-height: 1.6; }
+#report .rsum { margin-top: 16px; border-top: 1.5px solid #151515; padding-top: 10px; }
+#report .rsum .rh { font-size: var(--fs); letter-spacing: .1em; } #report .rsum .g { font-family: var(--mono); color: #d3121b; margin-left: 8px; }
+#report .rsum table { border-collapse: collapse; margin-top: 6px; font-size: 14px; } #report .rsum td { padding: 3px 14px 3px 0; }
+#report .rbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+#report .rbtn a { text-decoration: none; display: inline-block; }
+#report .rbtn button, #report .rbtn a { font: 400 var(--fs) var(--font); letter-spacing: .1em; padding: .5em 1.6em; background: #151515; color: #fff; border: 0; cursor: pointer; }
+#report .rbtn .sub { background: #e2e1dc; color: #151515; }
+#report .rbtn button:hover, #report .rbtn button:focus-visible, #report .rbtn a:hover, #report .rbtn a:focus-visible { outline: 2px solid #d3121b; outline-offset: 2px; }
+#report .rbtn .dim { font-size: 12px; color: #777; } #report .rbtn kbd { color: #151515; border-color: #151515; background: none; }
+@media (max-width: 820px) { #report .rbody { grid-template-columns: 1fr; } }
+body.inmenu #report, body.nohud #report { display: none !important; }
+body.safe #report.in .rp, body.safe #report.in .stamp { animation: none; }
+#report[hidden] { display: none; }
+body.dead #radio { bottom: 3.5vh; }   /* 게임 오버 화면(가운데 재시작 버튼·키 안내)과 겹치지 않게 맨 아래로 */

@@ -22,6 +22,7 @@ import { updateTargets } from '../hack/targeting.js';
 import { DeathSequence } from './death.js';
 import { segmentHitsBox } from '../stealth/detect.js';
 import { exposureEach as expoEach } from '../stealth/detect.js';
+import { L as lang, tr } from '../i18n.js';   // 언어 (11/29): lang('한국어', 'English')
 
 const INFO_RANGE = 7;
 // 엘리베이터 연출 시간표 (실제 초): 문 닫힘 0~0.8(doors.js 열림 시간과 같음)·문 쪽으로 돌아섬 0~0.9 → 올라감 0.9~4.4 → 어두워짐 3.4~4.4 → 통과 화면
@@ -76,6 +77,8 @@ export class TestRun {
     this.keypad = null; this.viewing = null; this.air = null; this.smoke = null; this.checkpoint = null; this.items.clear();
     this.setZone(room.zones?.start ?? null, false);
     this.doors.reset(); this.hack.reset();
+    // 결과 보고서용 기록 (ui/report.js): 이동 경로(시도마다 한 줄), 사건(발각·해킹·물건·문), 최대 노출, 재시작 수 — 스테이지를 불러올 때 새로
+    this.trace = { segs: [[]], ev: [], maxExpo: 0, restarts: 0 }; this.traceT = 0;
   }
   /** 구역 바꾸기: 그 구역의 감시 장치만 빛·판정·해킹 대상 (main.js가 'zone' 사건을 받아 감시 범위 지도·해킹 장면을 다시 만듦) */
   setZone(z, announce = true) {
@@ -132,9 +135,12 @@ export class TestRun {
     // 분석·스캔 기록(감시 범위 표시·단말기 연결 경로)은 재시작하면 지움 (11/29 본인 요청 — 141번 설계의 '발각 후 다시 해도 유지'를 바꿈)
     for (const t of this.targets()) { t.dev.analyzed = false; t.dev.aimT = 0; }
     if (full) { this.detections = 0; this.clock.real = 0; }
+    if (this.trace && this.trace.segs.at(-1).length) this.trace.segs.push([]);   // 새 시도 = 새 경로 줄
     this.events.push({ type: 'reset' });
   }
   say(text) { this.events.push({ type: 'msg', text }); }
+  /** 결과 보고서 사건 기록: 지금 위치·시각(실제 시간) */
+  mark(k, extra = {}) { this.trace?.ev.push({ k, x: +this.player.pos.x.toFixed(2), z: +this.player.pos.z.toFixed(2), t: +this.clock.real.toFixed(1), ...extra }); }
   /** 소리 신호: 'press' 단말기 버튼 · 'deny' 상호작용 불가 · 'hackOn'/'hackOff' 해킹 모드 전환 · 'hacked' 발각 · 'hackApply' 해킹 실행
    *  · 'elevDoor' 엘리베이터 문(위치·음높이 함께: { name, pos, rate }) (audio/sound.js). 스캔·상승·맵 생성 소리는 상태를 보고 소리 쪽에서 냄 */
   cue(name, extra = null) { this.sfx.push(extra ? { name, ...extra } : name); }
@@ -168,13 +174,13 @@ export class TestRun {
     // 3스테이지 상호작용 (11/29): 물건 줍기 / 카드 리더(물건 필요) / 키패드(비밀번호 입력 창)
     if (T.kind === 'pickup') {
       if (this.items.has(T.item)) return;
-      this.items.add(T.item); this.cue('pickup'); this.talk('pickup'); this.pickT = this.lifeT;
+      this.items.add(T.item); this.cue('pickup'); this.talk('pickup'); this.pickT = this.lifeT; this.mark('pick');
       this.events.push({ type: 'pickup', name: T.short });
       return;
     }
     if (!T.opens) return;
     if (T.kind === 'reader' && !this.items.has(T.item) && !this.doors.isOpen(T.opens)) {
-      this.cue('deny'); this.talk('readerDenied'); this.say(`${T.short}: ${this.itemName(T.item)} 필요`); return;
+      this.cue('deny'); this.talk('readerDenied'); this.say(lang(`${T.short}: ${this.itemName(T.item)} 필요`, `${tr(T.short)}: ${tr(this.itemName(T.item))} required`)); return;
     }
     if (T.kind === 'keypad' && !this.doors.isOpen(T.opens) && !this.doors.byId[T.opens].opening) {
       this.keypad = { term: T, entry: '' }; this.cue('click'); return;
@@ -185,10 +191,11 @@ export class TestRun {
       if (door.kind === 'elevator') this.cue('elevDoor', { pos: door.center });   // 문이 멀리 있으므로 위치 소리
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: t.term.short, exit: door.id === this.room.exit.door });   // 화면 위쪽 큰 글자 (hud.js)
       if (door.id === this.room.exit.door) this.talk('exitOpen');
+      this.mark('open', { door: door.id });
     }
     else {   // 상호작용할 수 없음 (지금은 '이미 연 단말기'뿐 — 나중에 열쇠·카드키 조건도 여기서 같은 소리로)
       this.cue('deny'); if (this.doors.isOpen(door.id)) this.talk('termAgain');
-      this.say(`${t.term.short}: ${door.name}${this.doors.isOpen(door.id) ? ` 이미 ${door.verb.done}` : ' 여는 중'}`);
+      this.say(lang(`${t.term.short}: ${door.name}${this.doors.isOpen(door.id) ? ` 이미 ${door.verb.done}` : ' 여는 중'}`, `${tr(t.term.short)}: ${tr(door.name)} ${this.doors.isOpen(door.id) ? `already ${tr(door.verb.done)}` : 'opening'}`));
     }
   }
   /** 숫자 키 n → 해킹 목록 n번째를 고르고 바로 실행 */
@@ -197,16 +204,17 @@ export class TestRun {
   selectHack(step) { if (this.mode !== 'hack' || !this.target) return; const n = this.hackList().length; this.hackSel = ((this.hackSel + step) % n + n) % n; }
   applyHack(id) {
     const t = this.target; if (!t || this.mode !== 'hack' || !id) return;
-    if (t.kind === 'terminal') { this.say(`${t.term.short}: 단말기 접속은 1인칭에서 [E] (${t.term.range} m 안)`); return; }
+    if (t.kind === 'terminal') { this.say(lang(`${t.term.short}: 단말기 접속은 해킹 모드를 끄고 ${t.term.range} m 안에서`, `${tr(t.term.short)}: use terminals outside hack mode, within ${t.term.range} m`)); return; }
     if (this.room.hacks?.length === 0) return;   // 해킹 차단 시험실: 해킹 창이 없으므로 E·클릭·숫자도 아무 일 없음
     const r = this.hack.apply(id, t, this.hackCtx());
     if (r.ok) {
       this.burst = Math.max(this.burst, 0.6); this.cue('hackApply');
       this.hacksUsed++; this.talk({ name: 'hackOk', kind: t.kind, view: !!r.effect?.view });
+      const tp = t.center(); this.mark('hack', { tx: tp.x, tz: tp.z, what: id, who: t.name });
       if (r.effect?.view) this.enterView(t, r.effect.duration);
-      else this.say(`${t.name} — ${r.stats.duration}초 강제 종료`);
+      else this.say(lang(`${t.name} — ${r.stats.duration}초 강제 종료`, `${t.name} — shut down for ${r.stats.duration} s`));
     }
-    else { this.say(`${t.name}: ${r.reason}`); if (r.reason.startsWith('처리 용량 부족')) this.talk('noCap'); }
+    else { this.say(`${t.name}: ${tr(r.reason)}`); if (r.reason.startsWith('처리 용량 부족')) this.talk('noCap'); }
   }
   itemName(id) { return this.room.items?.find(i => i.id === id)?.name ?? id; }
 
@@ -241,7 +249,7 @@ export class TestRun {
       const door = this.doors.byId[k.term.opens];
       this.doors.open(door.id); this.cue('keypadOk'); this.keypad = null;   // 비밀번호 맞음 (11/29 본인: question_004)
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: k.term.short, exit: false });
-    } else { this.cue('deny'); this.kpWrong++; this.talk({ name: 'keypadWrong', n: this.kpWrong }); this.say(`${k.term.short}: 비밀번호가 틀림`); k.entry = ''; }
+    } else { this.cue('deny'); this.kpWrong++; this.talk({ name: 'keypadWrong', n: this.kpWrong }); this.say(lang(`${k.term.short}: 비밀번호가 틀림`, `${tr(k.term.short)}: wrong passcode`)); k.entry = ''; }
   }
   keypadBack() { if (this.keypad) this.keypad.entry = this.keypad.entry.slice(0, -1); }
 
@@ -286,6 +294,8 @@ export class TestRun {
         exitOpen: this.exitOpen() && !!this.elevator?.active, lifeT: this.lifeT ?? 99, cp: !!this.checkpoint,
         sincePick: this.pickT != null ? this.lifeT - this.pickT : Infinity, warnT: this.riseT?.[i] ?? 0,
       };
+      const D = this.deathCtx;
+      this.mark('det', { who: L.name, cause: ['keypad', 'viewing', 'recentOn', 'crouchSafe', 'air', 'hack'].filter(k => D[k]).concat(D.kind === 'drone' ? ['drone'] : []) });
     }
     this.exitView(); this.keypad = null;
     this.detections++;
@@ -299,8 +309,8 @@ export class TestRun {
   /** 게임 오버 화면의 재시작: 시험실 처음부터 (발각 횟수는 유지) */
   /** 일시 정지의 '재시작': 같은 시험실을 처음부터 (발각 횟수·분석 기록은 그대로, 발각으로 세지 않음) */
   /** fromStart: 체크포인트를 지우고 처음부터 (통과 화면의 '같은 시험실 다시'). 일시 정지 '재시작'은 체크포인트에서 */
-  restartStage(keepDevices = false, fromStart = false) { if (!this.started) return; if (fromStart) this.checkpoint = null; this.reset(false, keepDevices); }
-  restart(keepDevices = false) { if (this.mode !== 'over') return; this.reset(false, keepDevices); }
+  restartStage(keepDevices = false, fromStart = false) { if (!this.started) return; if (this.trace) this.trace.restarts++; if (fromStart) this.checkpoint = null; this.reset(false, keepDevices); }
+  restart(keepDevices = false) { if (this.mode !== 'over') return; if (this.trace) this.trace.restarts++; this.reset(false, keepDevices); }
   /** 재시작 연출 중간: 장치를 처음 자리·상태로 (세상 시간 0의 자세) */
   resetDevices() { this.devices.reset(); this.devices.update(this.clock.world, 0); this.doors.reset(); this.applyCheckpointDoors(); this.elevator?.reset(); }
   /** 체크포인트에서 다시 할 때: 그때 열려 있던 문은 바로 열린 채로 */
@@ -348,7 +358,7 @@ export class TestRun {
       this.doors.close(A.outer);
       this.cue('elevDoor', { pos: this.doors.byId[A.outer].center, rate: 0.88 });
       this.smoke = { t: 0, emitEnd: 1e9 };   // 소독 연기 (render/smoke.js) — 바깥 문이 닫히기 시작할 때부터 뿜음
-      this.say('에어 샤워 — 바깥 문 잠김 · 소독 중'); this.talk('airStart');
+      this.say(lang('에어 샤워 — 바깥 문 잠김 · 소독 중', 'Air shower — outer door locked · decontaminating')); this.talk('airStart');
       return;
     }
     const a = this.air; a.t += dt;
@@ -357,7 +367,7 @@ export class TestRun {
       this.setZone(A.to);
       this.checkpoint = { zone: A.to, ...A.checkpoint, open: this.doors.list.filter(d => d.id !== A.outer && d.t > 0).map(d => d.id).concat(A.inner) };
       this.hack.capacity = this.hack.max;   // 에어 샤워 = 쉼표: 처리 용량을 채워 클린룸에 들어감 (체크포인트와 같은 상태)
-      this.say('에어 샤워 소독 중… 클린룸 구역 — 처리 용량 회복');
+      this.say(lang('에어 샤워 소독 중… 클린룸 구역 — 처리 용량 회복', 'Decontaminating… clean room zone — capacity restored'));
     }
     // 안쪽 문이 열리기 1.2초 전에 분사를 멈춤 → 이미 나온 연기가 흩어지는 동안 문이 열림
     if (a.switched && this.smoke && this.smoke.emitEnd > 1e8 && a.t >= (A.wait ?? 2.5) - 1.2) this.smoke.emitEnd = this.smoke.t;
@@ -411,6 +421,9 @@ export class TestRun {
       const seen = exposureEach(lights, P.pos, this.lightColliders(), P.sampleHeights());   // 앉으면 표본점이 낮아짐
       let full = -1, top = 0, topAmt = 0, who = -1;
       this.lifeT = (this.lifeT ?? 0) + dt;
+      // 경로 기록 0.25초마다 (결과 보고서 지도)
+      if (this.trace && !this.tut && (this.traceT += dt) >= 0.25) { this.traceT = 0; this.trace.segs.at(-1).push([+P.pos.x.toFixed(2), +P.pos.z.toFixed(2)]); }
+      if (this.trace && this.expo > this.trace.maxExpo) this.trace.maxExpo = this.expo;
       lights.forEach((L, i) => {
         const a = seen[i], e = this.expoBy[i] ?? 0;
         this.riseT[i] = a > D.minSeen ? (this.riseT[i] ?? 0) + dt : 0;   // 경고음(노출 게이지가 오르는 소리)이 이어진 실제 시간
@@ -450,7 +463,8 @@ export class TestRun {
         t.dev.aimT = (t.dev.aimT ?? 0) + dt;
         if (t.dev.aimT >= CONFIG.hack.analyzeTime) {
           t.dev.analyzed = true;
-          this.say(t.kind === 'terminal' ? `${t.term.short} 스캔 완료 — 해킹 모드에서 ${t.door.name}까지 연결 경로 표시` : `${t.name} 분석 완료 — 해킹 모드에서 감시 범위 표시`);
+          this.say(t.kind === 'terminal' ? lang(`${t.term.short} 스캔 완료 — 해킹 모드에서 ${t.door.name}까지 연결 경로 표시`, `${tr(t.term.short)} scanned — route to ${tr(t.door.name)} shown in hack mode`)
+            : lang(`${t.name} 분석 완료 — 해킹 모드에서 감시 범위 표시`, `${t.name} analyzed — coverage shown in hack mode`));
         }
       }
     }

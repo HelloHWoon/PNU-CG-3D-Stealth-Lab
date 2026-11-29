@@ -7,6 +7,8 @@
 //  · 상 = 3D 100 %, MSAA 4 — 같은 노트북에서 평균 56.5 / 1초 최저 49 (기준은 통과, 여유 적음)
 //  · 하 = 3D 70 %, MSAA 끔, SSAO 끔, 부피광 ¼ 해상도·8표본 — 사각지대 판단에 필요한 그림자·감시 빛은 유지, 꾸밈(AO)만 끔
 // 광과민성 보호: 켜면 넓은 면적이 1초에 3번 넘게 밝기가 바뀌는 효과를 줄인다 (WCAG 2.3.1 기준, 설계 기록 136번)
+import { setLang } from './i18n.js';
+import { setKeys, DEFAULT_KEYS } from './input/keymap.js';
 const KEY_SET = 'stealth-lab.settings.v1', KEY_SAVE = 'stealth-lab.save.v1';
 
 export const QUALITY = {
@@ -29,6 +31,8 @@ export function loadSettings() {
     safeFlash: typeof s.safeFlash === 'boolean' ? s.safeFlash : reducedMotion(),
     mouse: Number.isFinite(s.mouse) ? Math.min(MOUSE.max, Math.max(MOUSE.min, s.mouse)) : 1,
     volume: Number.isFinite(s.volume) ? Math.min(VOLUME.max, Math.max(VOLUME.min, s.volume)) : VOLUME.def,
+    lang: s.lang === 'en' ? 'en' : 'ko',                                   // 언어 (11/29): 기본 한국어
+    keys: { ...DEFAULT_KEYS, ...(s.keys && typeof s.keys === 'object' ? s.keys : {}) },   // 조작 키 (11/29)
   };
 }
 export const saveSettings = (s) => write(KEY_SET, s);
@@ -43,6 +47,7 @@ export function applySettings(s, { pipe, player, run, sound }) {
   document.body.classList.toggle('safe', s.safeFlash);
   player.sens = s.mouse;
   sound?.setVolume(s.volume);
+  setKeys(s.keys); setLang(s.lang);
 }
 
 /** 진행 저장: 캠페인에서 어느 스테이지(id 문자열)까지 왔는지와 발각 횟수. 실험실은 저장하지 않음 (11/27)

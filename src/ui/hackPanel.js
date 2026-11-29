@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { HACKS, HACK_ORDER } from '../hack/defs.js';
 import { CONFIG } from '../config.js';
+import { L, tr } from '../i18n.js';
+import { kbd, kbdRaw } from '../input/keymap.js';
 
 const v = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -28,14 +30,14 @@ export class HackPanel {
   /** 단말기 정보 창: 연결된 문과 상태, 거리, 접속 방법, 스캔(0.5초 조준 유지 → 완료되면 바닥에 연결 경로) */
   termInfo(run, t, dist) {
     const T = t.term, d = t.door, open = run.doors.isOpen(d.id), near = dist <= T.range;
-    const info = `<div class="cap"><span>대상 정보</span></div>`
+    const info = `<div class="cap"><span>${L('대상 정보', 'TARGET')}</span></div>`
       + `<div class="hd"><b>${esc(T.short)}</b><span>${esc(T.where ?? t.label)}</span></div>`   // 벽 패널은 기기 이름이 곧 종류라 둘째 칸에 위치
-      + `<div class="kv"><span>연결</span><em class="on">${esc(d.name)}</em></div>`
-      + `<div class="kv"><span>상태</span><em class="${open ? 'on' : ''}">${open ? d.verb.done : d.verb.closed}</em></div>`
-      + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
-      + `<div class="kv"><span>접속</span><em class="${near ? 'on' : ''}">${near ? '1인칭에서 [E]' : `${T.range} m 안에서 [E]`}</em></div>`
-      + (t.dev.analyzed ? `<div class="kv"><span>스캔</span><em class="on">완료 · 바닥에 연결 경로</em></div>`
-        : `<div class="kv"><span>스캔</span><em>스캔 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
+      + `<div class="kv"><span>${L('연결', 'Linked')}</span><em class="on">${esc(tr(d.name))}</em></div>`
+      + `<div class="kv"><span>${L('상태', 'State')}</span><em class="${open ? 'on' : ''}">${tr(open ? d.verb.done : d.verb.closed)}</em></div>`
+      + `<div class="kv"><span>${L('거리', 'Distance')}</span><em>${dist.toFixed(1)} m</em></div>`
+      + `<div class="kv"><span>${L('접속', 'Access')}</span><em class="${near ? 'on' : ''}">${near ? L(`해킹 모드 끄고 ${kbd('interact')}`, `Exit hack mode, ${kbd('interact')}`) : L(`${T.range} m 안에서 ${kbd('interact')}`, `${kbd('interact')} within ${T.range} m`)}</em></div>`
+      + (t.dev.analyzed ? `<div class="kv"><span>${L('스캔', 'Scan')}</span><em class="on">${L('완료 · 바닥에 연결 경로', 'done · route on floor')}</em></div>`
+        : `<div class="kv"><span>${L('스캔', 'Scan')}</span><em>${L('스캔 중', 'scanning')}</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
     if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
   }
 
@@ -76,15 +78,15 @@ export class HackPanel {
     // 정보 창 (왼쪽)
     const w = run.clock.world, off = t.dev.offUntil > w;
     const remain = off ? t.dev.offUntil - w : 0;
-    const info = `<div class="cap"><span>대상 정보</span></div>`
+    const info = `<div class="cap"><span>${L('대상 정보', 'TARGET')}</span></div>`
       + `<div class="hd"><b>${esc(t.name)}</b><span>${esc(t.label)}</span></div>`
-      + `<div class="kv"><span>상태</span><em class="${off ? 'off' : 'on'}">${off ? `꺼짐 ${remain.toFixed(1)}초` : '감시 중'}</em></div>`
+      + `<div class="kv"><span>${L('상태', 'State')}</span><em class="${off ? 'off' : 'on'}">${off ? L(`꺼짐 ${remain.toFixed(1)}초`, `off ${remain.toFixed(1)} s`) : L('감시 중', 'watching')}</em></div>`
       + (off ? `<div class="meter"><i style="width:${Math.min(100, remain / 6 * 100).toFixed(0)}%"></i></div>` : '')
-      + `<div class="kv"><span>거리</span><em>${dist.toFixed(1)} m</em></div>`
-      + `<div class="kv"><span>연결</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? (t.blocked ? `벽 너머 · ${CONFIG.hack.range} m 안` : '직접 보임') : esc(t.why)}</em></div>`
+      + `<div class="kv"><span>${L('거리', 'Distance')}</span><em>${dist.toFixed(1)} m</em></div>`
+      + `<div class="kv"><span>${L('연결', 'Link')}</span><em class="${t.reachable ? 'on' : 'off'}">${t.reachable ? (t.blocked ? L(`벽 너머 · ${CONFIG.hack.range} m 안`, `through wall · within ${CONFIG.hack.range} m`) : L('직접 보임', 'in sight')) : esc(tr(t.why))}</em></div>`
       // 분석: 0.5초 조준 유지 → 완료되면 해킹 모드에서 이 장치의 감시 범위가 보임
-      + (t.dev.analyzed ? `<div class="kv"><span>분석</span><em class="on">완료 · 감시 범위 표시</em></div>`
-        : `<div class="kv"><span>분석</span><em>분석 중</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
+      + (t.dev.analyzed ? `<div class="kv"><span>${L('분석', 'Analysis')}</span><em class="on">${L('완료 · 감시 범위 표시', 'done · coverage shown')}</em></div>`
+        : `<div class="kv"><span>${L('분석', 'Analysis')}</span><em>${L('분석 중', 'analyzing')}</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
     if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }
     if (noHack) return;   // 해킹 차단 시험실: 정보 창만
 
@@ -93,17 +95,17 @@ export class HackPanel {
     const rows = run.hackList().map((id, i) => {
       const c = H0.check(id, t, run.hackCtx()), def = HACKS[id], sel = i === run.hackSel;
       return `<div class="hk${c.ok ? '' : ' no'}${sel ? ' sel' : ''}" style="animation-delay:${(0.06 * i + 0.12).toFixed(2)}s">`
-        + `<span class="key">${i + 1}</span><span class="nm">${esc(def.name)}</span><span class="cost">용량 ${c.stats.cost}</span>`
+        + `<span class="key">${i + 1}</span><span class="nm">${esc(tr(def.name))}</span><span class="cost">${L('용량', 'cost')} ${c.stats.cost}</span>`
         + `<span class="ds">${esc(def.describe(c.stats))}</span>`
-        + (c.ok ? '' : `<span class="why">${esc(c.reason)}</span>`) + '</div>';
+        + (c.ok ? '' : `<span class="why">${esc(tr(c.reason))}</span>`) + '</div>';
     }).join('');
     // 틀은 대상이 바뀔 때 한 번만 만들고, 줄 목록·용량 글자만 바뀔 때 고침 (줄 등장 애니메이션은 열릴 때만)
     if (!this.hacks.firstChild || this.fresh) {
-      this.hacks.innerHTML = `<div class="cap"><span>해킹</span><span class="capn"></span></div><div class="hks in"></div>`
-        + `<div class="tip">[휠] 고르기 · [E]·클릭 실행</div>`;
+      this.hacks.innerHTML = `<div class="cap"><span>${L('해킹', 'HACKS')}</span><span class="capn"></span></div><div class="hks in"></div>`
+        + `<div class="tip">${kbdRaw(L('휠', 'Wheel'))} ${L('고르기', 'select')} · ${kbd('interact')}·${L('클릭 실행', 'click to run')}</div>`;
     }
     const capn = this.hacks.querySelector('.capn'), list = this.hacks.querySelector('.hks');
-    const ct = `처리 용량 ${Math.floor(H0.capacity)} / ${H0.max}`;
+    const ct = `${L('처리 용량', 'Capacity')} ${Math.floor(H0.capacity)} / ${H0.max}`;
     if (capn.textContent !== ct) capn.textContent = ct;
     if (rows !== this.lastHacks) { list.innerHTML = rows; this.lastHacks = rows; }
     if (this.fresh) { const id = this.lastId; setTimeout(() => { if (this.lastId === id) list.classList.remove('in'); }, 700); }

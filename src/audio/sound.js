@@ -36,6 +36,7 @@ import keyUrl from './sfx/keypad_key.ogg';
 import okUrl from './sfx/keypad_ok.ogg';
 import airUrl from './sfx/air_shower_loop.ogg';
 import { ELEV } from '../game/test.js';
+import { held } from '../input/keymap.js';
 // 연구원 대사 음성 (11/29, 설계 기록 193번): 오픈소스 TTS(Kokoro-82M, Apache-2.0)로 미리 만든 영어 음성 36개 — tools/voice/make_voice.py
 const VOICE_URLS = import.meta.glob('./voice/*.ogg', { eager: true, import: 'default' });
 
@@ -343,7 +344,7 @@ export class Sound {
     if (!walking || !this.lastPos) { this.lastPos = { x: p.x, z: p.z }; this.wasAir = !P.onGround; this.stepAcc = 0.5; return; }
     const d = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z);
     this.lastPos.x = p.x; this.lastPos.z = p.z;
-    const kind = P.crouchT > 0.5 ? 'crouch' : (P.keys.has('ShiftLeft') || P.keys.has('ShiftRight')) ? 'run' : 'walk';
+    const kind = P.crouchT > 0.5 ? 'crouch' : held(P.keys, 'run') ? 'run' : 'walk';
     const slow = 1 - 0.2 * run.hackMix;   // 해킹 모드: 조금 낮게
     const step = (g = 1, r = 1) => this.play('step', { gain: STEP.gain[kind] * g * (0.85 + Math.random() * 0.3), rate: STEP.rate[kind] * r * slow * (0.93 + Math.random() * 0.14) });
     if (this.wasAir && P.onGround) { step(1.3, 0.85); this.stepAcc = 0; }       // 착지

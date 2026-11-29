@@ -6,6 +6,8 @@
 //  평소 화면 UI를 늘리지 않는 원칙(설계 기록 148번)에 맞춰, 1인칭에서는 '바라볼 때만' 나타남.
 //  화면 위치: 월드 → 카메라 투영(NDC) → CSS 픽셀 (W09 투영·뷰포트 변환), 크기 = 실제 크기 / (거리 · tan(시야각/2)) · (화면 높이/2)
 import * as THREE from 'three';
+import { L, tr } from '../i18n.js';
+import { kbd } from '../input/keymap.js';
 import { segmentHitsBox } from '../stealth/detect.js';
 
 const v = new THREE.Vector3(), eye = new THREE.Vector3();
@@ -49,17 +51,18 @@ export class TerminalInfo {
     const bw = Math.max(36, ww * k), bh = Math.max(26, wh * k);
     Object.assign(this.tpBox.style, { left: px(s.x - bw / 2), top: px(s.y - bh / 2), width: px(bw), height: px(bh) });
     Object.assign(this.tpLabel.style, { left: px(s.x), top: px(s.y - bh / 2 - 14) });
-    const open = door && run.doors.isOpen(door.id), name = door?.name ?? '연결 없음', vb = door?.verb ?? { act: '', done: '' };
-    // 종류별 꼬리표 (11/29): 물건 줍기 / 카드 리더(물건이 없으면 '필요') / 키패드(비밀번호 입력) / 단말기
-    const kindName = T.kind === 'reader' ? '카드 리더' : T.kind === 'keypad' ? '키패드' : '단말기';
-    const need = T.kind === 'reader' && !open && !run.items.has(T.item) ? ` · ${esc(run.itemName(T.item))} 필요` : '';
-    const act = T.kind === 'keypad' ? `비밀번호 입력 → ${esc(name)} ${vb.act}` : `${esc(name)} ${vb.act}`;
+    const open = door && run.doors.isOpen(door.id), name = tr(door?.name ?? '연결 없음'), vb = door?.verb ?? { act: '', done: '' };
+    // 종류별 꼬리표 (11/29): 물건 줍기 / 카드 리더(물건이 없으면 '필요') / 키패드(비밀번호 입력) / 단말기. 키는 <kbd>(옵션에서 바꾼 키), 글자는 언어 설정
+    const kindName = tr(T.kind === 'reader' ? '카드 리더' : T.kind === 'keypad' ? '키패드' : '단말기');
+    const need = T.kind === 'reader' && !open && !run.items.has(T.item) ? L(` · ${esc(run.itemName(T.item))} 필요`, ` · ${esc(tr(run.itemName(T.item)))} required`) : '';
+    const act = T.kind === 'keypad' ? L(`비밀번호 입력 → ${esc(name)} ${vb.act}`, `Enter passcode → ${tr(vb.act)} ${esc(name)}`) : L(`${esc(name)} ${vb.act}`, `${tr(vb.act)} ${esc(name)}`);
     // 둘째 줄: 단말기 = '단말기 T-1', 벽 패널(카드 리더·키패드) = '키패드 · 에어 샤워 입구' (기기 이름 + 위치)
-    const who = T.kind ? `${esc(T.short)}${T.where ? ` · ${esc(T.where)}` : ''}` : `${kindName} ${esc(T.short)}`;
-    const html = T.kind === 'pickup' ? (aim.near ? `<b>[E]</b>${esc(T.short)} 줍기` : `${esc(T.short)}<small>가까이 가서 [E]</small>`)
-      : open ? `${esc(name)} · ${vb.done}<small>${who}</small>`
-      : aim.near ? `<b>[E]</b>${act}<small>${who}${need}</small>`
-      : `${act}<small>${who}${need} · 가까이 가서 [E]</small>`;
+    const who = T.kind ? `${esc(tr(T.short))}${T.where ? ` · ${esc(tr(T.where))}` : ''}` : `${kindName} ${esc(T.short)}`;
+    const closer = L(`가까이 가서 ${kbd('interact')}`, `get closer, ${kbd('interact')}`);
+    const html = T.kind === 'pickup' ? (aim.near ? `${kbd('interact')}${L(`${esc(T.short)} 줍기`, `Pick up ${esc(tr(T.short))}`)}` : `${esc(tr(T.short))}<small>${closer}</small>`)
+      : open ? `${esc(name)} · ${tr(vb.done)}<small>${who}</small>`
+      : aim.near ? `${kbd('interact')}${act}<small>${who}${need}</small>`
+      : `${act}<small>${who}${need} · ${closer}</small>`;
     setHTML(this.tpLabel, html);
     this.tp.classList.toggle('done', !!open);
     this.tp.classList.toggle('far', !open && !aim.near);
@@ -100,11 +103,11 @@ export class TerminalInfo {
       x0 = Math.max(M, x0 - 6); y0 = Math.max(M, y0 - 6); x1 = Math.min(W - M, x1 + 6); y1 = Math.min(H - M, y1 + 6);
     }
     Object.assign(this.doorBox.style, { left: px(x0), top: px(y0), width: px(Math.max(24, x1 - x0)), height: px(Math.max(24, y1 - y0)) });
-    setHTML(this.doorTag, `${arrow}${esc(door.name)}${hidden ? ' <small>벽 너머</small>' : ''}`);
+    setHTML(this.doorTag, `${arrow}${esc(tr(door.name))}${hidden ? ` <small>${L('벽 너머', 'behind wall')}</small>` : ''}`);
     // 이름표는 틀 위. 단말기 꼬리표와 겹치면 틀 아래로 (문이 단말기 바로 뒤에 보일 때)
     const tw = this.doorTag.offsetWidth || 90, th = this.doorTag.offsetHeight || 20, cxm = (x0 + x1) / 2;
-    const L = this.tp.hidden ? null : this.tpLabel.getBoundingClientRect();
-    const overlap = (top) => L && cxm - tw / 2 < L.right && cxm + tw / 2 > L.left && top < L.bottom && top + th > L.top;
+    const lab = this.tp.hidden ? null : this.tpLabel.getBoundingClientRect();   // (11/29 버그: 이 이름이 L이라 언어 함수 L을 가려 문이 보일 때 멈췄음)
+    const overlap = (top) => lab && cxm - tw / 2 < lab.right && cxm + tw / 2 > lab.left && top < lab.bottom && top + th > lab.top;
     const below = overlap(y0 - 6 - th);
     this.doorTag.classList.toggle('below', !!below);
     const tx = THREE.MathUtils.clamp(cxm, tw / 2 + 8, W - tw / 2 - 8);   // 화면 가장자리에서 잘리지 않게

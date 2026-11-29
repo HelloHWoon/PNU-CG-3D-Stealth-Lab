@@ -3,6 +3,7 @@
 //  조작키는 음성·자막에 넣지 않음 — 키는 화면 안내(HUD의 [키] 형식)로 따로 띄움 (본인 결정: 음성에서 'Tab을 눌러'는 어울리지 않음)
 //  say = TTS에 넣는 글(읽는 법이 다를 때만, 예: R-07 → "R zero seven"). 음성 파일 = audio/voice/<ID 소문자>.ogg (tools/voice/make_voice.py)
 export const SPEAKER = { A: '책임연구원', B: '연구원' };
+export const SPEAKER_EN = { A: 'Lead Researcher', B: 'Researcher' };   // 언어 = 영어일 때 (11/29)
 
 export const LINES = {
   // ---- 1스테이지 빈 공간 튜토리얼 ----

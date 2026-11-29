@@ -9,6 +9,7 @@
 // 충돌(세로): 발밑 원과 겹치는 상자 중 발 높이 + 턱 이하인 것의 윗면 최대값 = 땅. 머리 위 상자의 아랫면 = 천장.
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { isKey, held } from '../input/keymap.js';   // 조작 키 매핑 (11/29 옵션)
 
 const lerp = THREE.MathUtils.lerp;
 
@@ -29,8 +30,8 @@ export class Player {
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (e.code === 'Space') this.jumpQueued = true;
-      if (e.code === 'KeyC' && this.onGround && this.canMove) this.crouch = !this.crouch;   // 공중에서는 앉기·일어서기 안 됨
+      if (isKey(e.code, 'jump')) this.jumpQueued = true;
+      if (isKey(e.code, 'crouch') && this.onGround && this.canMove) this.crouch = !this.crouch;   // 공중에서는 앉기·일어서기 안 됨
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -106,9 +107,9 @@ export class Player {
 
     // 가로 이동
     if (this.canMove) {
-      const fwd = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0), side = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+      const fwd = (held(k, 'forward') ? 1 : 0) - (held(k, 'back') ? 1 : 0), side = (held(k, 'right') ? 1 : 0) - (held(k, 'left') ? 1 : 0);
       if (fwd || side) {
-        let sp = k.has('ShiftLeft') || k.has('ShiftRight') ? P.run : P.walk;
+        let sp = held(k, 'run') ? P.run : P.walk;
         sp *= lerp(1, P.crouchSpeed, this.crouchT);
         const f = this.forward(), r = new THREE.Vector3(-f.z, 0, f.x);
         const m = f.multiplyScalar(fwd).add(r.multiplyScalar(side)).normalize().multiplyScalar(sp * wdt);

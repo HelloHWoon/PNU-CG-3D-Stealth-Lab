@@ -4,7 +4,8 @@
 //   · 시간은 실제 시간 (해킹 모드의 세상 0.1배와 무관). 일시 정지 중에는 자막·음성 모두 멈추고, 풀리면 멈춘 곳부터 (11/29 본인 요청)
 //   · 표시 시간 = max(음성 길이, 글자 수 ÷ 12초) + 0.3초 — 소리를 끄거나 음성을 못 불러와도 자막은 읽을 만큼 남음
 //   · 자막 = 화면 아래 가운데 무전 상자 [화자] 문장 (해킹 모드의 처리 용량(왼쪽 아래)·발각 횟수(오른쪽 아래)와 겹치지 않게)
-import { LINES, SPEAKER } from './lines.js';
+import { LINES, SPEAKER, SPEAKER_EN } from './lines.js';
+import { LANG } from '../i18n.js';
 
 const GAP = 0.4, CPS = 12, TAIL = 0.3;
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -50,7 +51,7 @@ export class Radio {
     this.queue.shift();
     const L = LINES[e.id];
     const voice = this.sound.voice(e.id);
-    const dur = Math.max(this.sound.voiceDur(e.id) + 0.12, L.ko.length / CPS) + TAIL;
+    const dur = Math.max(this.sound.voiceDur(e.id) + 0.12, LANG === 'en' ? L.en.length / 16 : L.ko.length / CPS) + TAIL;   // 영어 자막은 초당 약 16자
     this.cur = { ...e, t: 0, dur, voice };
     this.log.push(e.id);
     this.show(L);
@@ -60,6 +61,7 @@ export class Radio {
     const el = this.el; if (!el) return;
     if (!L) { el.classList.remove('on'); return; }
     el.className = `on ${L.who === 'A' ? 'a' : 'b'}`;
-    el.innerHTML = `<span class="who">${esc(SPEAKER[L.who])}</span><span class="txt">${esc(L.ko)}</span>`;
+    // 언어 설정(11/29): 한국어 = 번역 자막, 영어 = 음성 원문. 화자 아이콘(A/B) + 말하는 동안 움직이는 파형
+    el.innerHTML = `<span class="av">${L.who === 'A' ? 'A' : 'B'}</span><span class="who">${esc((LANG === 'en' ? SPEAKER_EN : SPEAKER)[L.who])}<i class="wave"><b></b><b></b><b></b><b></b></i></span><span class="txt">${esc(LANG === 'en' ? L.en : L.ko)}</span>`;
   }
 }

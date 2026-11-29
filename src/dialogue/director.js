@@ -18,6 +18,8 @@
 //  → V6 → V7 → 시범 카메라 분석 완료(또는 4초) → V8 → V9 → 끝(main.js가 해킹 모드를 끄고 맵 생성 연출 시작). 건너뛰면 XP7
 import * as THREE from 'three';
 import { segmentHitsBox } from '../stealth/detect.js';
+import { L } from '../i18n.js';
+import { kbd } from '../input/keymap.js';
 
 const $ = (id) => document.getElementById(id);
 const TUT = [
@@ -79,7 +81,7 @@ export class Director {
   /** [Space]: 0.5초 뒤부터 (시작하자마자 누른 키로 실수로 넘어가지 않게) → XP7 */
   skipTut(run) {
     if (!this.tut || this.tut.ending || this.tut.t < 0.5) return false;
-    this.radio.clear(); this.endTut(run);
+    this.radio.clear(); run.tutSkipped = true; this.endTut(run);
     this.radio.say('XP7', { wait: 0.3 });
     return true;
   }
@@ -104,7 +106,7 @@ export class Director {
       }
       if (s.act === 'showCam') { run.tut.camOn = true; T.i++; continue; }
       if (s.act === 'tab') { run.tut.tabShown = true; T.i++; continue; }
-      if (s.act === 'end') { this.endTut(run); return; }
+      if (s.act === 'end') { run.tutDone = true; this.endTut(run); return; }
       if (s.until) {
         if (s.until(run)) { T.i++; T.ut = 0; T.nagged = false; continue; }
         T.ut += dt;
@@ -172,16 +174,17 @@ export class Director {
     const talks = run.talks.splice(0);
     if (this.tut && !run.tut) { this.tut = null; this.radio.clear(); }   // 튜토리얼 중 일시 정지 '재시작' 등으로 규칙이 처음 상태가 됨 → 튜토리얼 그만
     this.el.skip.hidden = !this.tut;
+    if (this.tut) { const h = `${kbd('jump')}&nbsp; ${L('건너뛰기', 'Skip')}`; if (this.el.skip._h !== h) { this.el.skip._h = h; this.el.skip.innerHTML = h; } }
     if (this.tut) { this.stepTut(dt, run); return; }
     const id = run.room.id, P = run.player, n = run.detections - (run.detStart ?? 0);
 
     // 발각 → 게임 오버 화면
     if (run.mode === 'over' && this.prevMode !== 'over') { this.radio.say(this.pickDeath(run), { front: true, wait: 0.3 }); this.peak = false; }
-    // 엘리베이터 출발(통과 확정): 캠페인만. XC3 아슬아슬 → XC1 많이 죽고 통과 → XC2 해킹 없이 → C1 발각 0 → C2. 마지막 스테이지는 E1 + (XC 또는 E2)
+    // 엘리베이터 출발(통과 확정): 캠페인만. 고른 줄은 run.clearLine (결과 보고서의 '연구원 소견') XC3 아슬아슬 → XC1 많이 죽고 통과 → XC2 해킹 없이 → C1 발각 0 → C2. 마지막 스테이지는 E1 + (XC 또는 E2)
     if (run.elev && !this.prevElev && ctx.campaign) {
       const xc = run.clearExpo >= 0.7 ? 'XC3' : n >= 5 ? 'XC1' : (id !== 'STAGE 1' && run.hacksUsed === 0) ? 'XC2' : null;
-      if (ctx.last) { this.radio.say('E1', { front: true, wait: 0.6 }); this.radio.say(xc ?? 'E2'); }
-      else this.radio.say(xc ?? (n === 0 ? 'C1' : 'C2'), { front: true, wait: 0.6 });
+      if (ctx.last) { this.radio.say('E1', { front: true, wait: 0.6 }); this.radio.say(xc ?? 'E2'); run.clearLine = xc ?? 'E1'; }
+      else { run.clearLine = xc ?? (n === 0 ? 'C1' : 'C2'); this.radio.say(run.clearLine, { front: true, wait: 0.6 }); }
     }
     this.prevMode = run.mode; this.prevElev = run.elev;
 
@@ -190,7 +193,7 @@ export class Director {
       const t = typeof k === 'string' ? { name: k } : k;
       switch (t.name) {
         case 'title':   // 생성 연출이 끝나고 큰 제목이 뜬 뒤
-          if (id === 'STAGE 1') this.once('M1', { wait: 3.0, onStart: () => this.showHint('<b>[C]</b>&nbsp; 앉기', 8, () => P.crouch) });
+          if (id === 'STAGE 1') this.once('M1', { wait: 3.0, onStart: () => this.showHint(() => `${kbd('crouch')}&nbsp; ${L('앉기', 'Crouch')}`, 8, () => P.crouch) });
           if (id === 'STAGE 2') { this.once('S2-1', { wait: 2.4 }); this.once('S2-2'); this.once('S2-3'); }
           if (id === 'STAGE 3') { this.once('S3-1', { wait: 2.4 }); this.once('S3-2'); }
           break;
@@ -264,7 +267,7 @@ export class Director {
     if (!G.seen || run.expo > 0.02 || run.keypad) return;
     G.t += dt;
     if (G.t >= 20) this.react('N1');
-    if (G.t >= 45 && this.react('N2')) this.showHint('<b>[E]</b>&nbsp; 단말기 접속', 6, () => nt !== run.nextTerminal());
+    if (G.t >= 45 && this.react('N2')) this.showHint(() => `${kbd('interact')}&nbsp; ${L('단말기 접속', 'Use terminal')}`, 6, () => nt !== run.nextTerminal());
   }
   /** 잡담: 아슬아슬(X6, 스테이지당 2번) · 엘리베이터 안 탐(XP1) · 가만히 있음(XP2) · 해킹 모드 오래(XH4) */
   watchChat(dt, run, id) {
@@ -284,6 +287,6 @@ export class Director {
   }
   showHint(html, sec, done) {
     this.hint = { until: performance.now() + sec * 1000, done };
-    this.el.key.innerHTML = html; this.el.key.hidden = false;
+    this.el.key.innerHTML = typeof html === 'function' ? html() : html; this.el.key.hidden = false;
   }
 }

@@ -30,6 +30,8 @@ import { StageIntro } from './game/intro.js';
 import { Sound } from './audio/sound.js';
 import { Radio } from './dialogue/radio.js';
 import { Director } from './dialogue/director.js';
+import { isKey } from './input/keymap.js';
+import { L, tr, onLang } from './i18n.js';
 import { MAT } from './render/mat.js';
 const MAT_INK = MAT.BLACK;   // 화이트보드 숫자 (검은 마커)
 
@@ -122,9 +124,10 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 
 // ---------------- 입력 ----------------
 addEventListener('keydown', (e) => {
-  if (['Tab', 'F3', 'Space'].includes(e.code)) e.preventDefault();
+  if (['Tab', 'F3', 'Space'].includes(e.code) || isKey(e.code, 'hack') || isKey(e.code, 'jump')) e.preventDefault();
+  if (menu.capturing) return;   // 옵션의 조작 설정에서 새 키를 받는 중
   if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
-  if (run.tut && e.code === 'Space') { director.skipTut(run); return; }   // 빈 공간 튜토리얼 건너뛰기 (시작 0.5초 뒤부터)
+  if (run.tut && isKey(e.code, 'jump')) { director.skipTut(run); return; }   // 건너뛰기 = 점프 키   // 빈 공간 튜토리얼 건너뛰기 (시작 0.5초 뒤부터)
   // 연출 중에는 모든 게임 키 무시 — 건너뛰기 없음 (11/28 본인 요청: 이동·앉기·점프 등 아무 키나 누르면 연출이 건너뛰어지던 것)
   //  (전에는 생성·재시작 연출, 발각 연출이 0.5초 뒤부터, 엘리베이터 연출은 바로 아무 키로 건너뛰기였음: intro.skip / run.skipDeath / run.skipElevator는 남겨 둠)
   if (intro.active) return;               // 시작·재시작 생성 연출
@@ -141,10 +144,10 @@ addEventListener('keydown', (e) => {
     const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
     if (dg) { run.keypadKey(dg[1]); return; }
     if (e.code === 'Backspace') { e.preventDefault(); run.keypadBack(); return; }
-    if (!['KeyE', 'Tab', 'F3'].includes(e.code)) return;
+    if (!isKey(e.code, 'interact') && !isKey(e.code, 'hack') && e.code !== 'F3') return;
   }
-  if (e.code === 'KeyE') run.interact();
-  if (e.code === 'Tab') run.toggleHack();
+  if (isKey(e.code, 'interact')) run.interact();
+  if (isKey(e.code, 'hack')) run.toggleHack();
   if (/^Digit[1-4]$/.test(e.code)) run.applyHackIndex(+e.code.slice(5) - 1);
   if (e.code === 'KeyR' && run.lab) run.reset(true);   // 실험실에서만: 연출 없이 바로 처음부터 (캠페인에서는 일시 정지 → 재시작)
   if (e.code === 'F3') perfOn = !perfOn;
@@ -164,6 +167,12 @@ addEventListener('keydown', (e) => {
 const restart = () => { if (run.mode !== 'over') return; beginRestartIntro(true, () => run.restart(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); player.lock(); };
 // 게임 오버 화면의 재시작 / 통과 화면의 '다음 시험실(메인 화면으로)'·'다시 하기' 버튼
 const retryClear = () => { beginRestartIntro(false, () => run.restartStage(true, true)); player.lock(); };   // 통과 뒤 다시: 체크포인트가 아니라 처음부터
+// 결과 보고서 버튼 (11/29): 다음 시험실 / 다시 하기 ('기록 저장'은 보고서가 직접)
+document.getElementById('report').addEventListener('click', (e) => {
+  const act = e.target.closest('button')?.dataset.act;
+  if (act === 'next' && run.mode === 'clear') afterClear();
+  if (act === 'retry' && run.mode === 'clear') retryClear();
+});
 document.getElementById('over').addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (act === 'restart') restart();
@@ -174,11 +183,11 @@ document.getElementById('over').addEventListener('click', (e) => {
 //  1인칭·해킹 모드에서만 (11/28 버그: 통과 화면에서 버튼 말고 배경을 클릭하면 'over'만 빼던 조건에 걸려 잠기면서 마우스가 사라졌음)
 renderer.domElement.addEventListener('click', () => { if (screen === 'game' && run.started && !menu.visible && (run.mode === 'fp' || run.mode === 'hack')) player.lock(); });
 // 버튼 클릭 소리: 메인 메뉴·실험실·일시 정지·옵션 창, 게임 오버·통과 화면 버튼 (11/27 본인 요청, sfx/ui_click.ogg)
-document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button')) sound.play('click'); });
+document.addEventListener('click', (e) => { if (e.target.closest('.menu button, #over button, #report button, #report a')) sound.play('click'); });
 // 버튼에 마우스를 올리는 소리 (11/27 본인 요청, sfx/ui_hover.ogg): 버튼에 들어올 때 한 번(버튼 안 글자 사이를 움직일 때는 안 남), 누를 수 없는 버튼은 없음, 40 ms 안에 겹치지 않게
 let lastHover = 0;
 document.addEventListener('mouseover', (e) => {
-  const b = e.target.closest('.menu button, #over button');
+  const b = e.target.closest('.menu button, #over button, #report button, #report a');
   if (!b || b.disabled || b.contains(e.relatedTarget)) return;
   const now = performance.now(); if (now - lastHover < 40) return;
   lastHover = now; sound.play('hover');
@@ -194,13 +203,16 @@ const save = () => { savedDet = run.detections; if (!run.lab && run.started) sav
  * 스테이지 시작 (새 게임·이어하기·실험실·다음 시험실): 마우스 잠금을 먼저 요청(버튼 클릭 = 사용자 동작이 있을 때만 허용됨)
  * → 로딩 화면 → 스테이지 → 시작. saved = 이어받을 진행({ detections }), lab = 실험실에서 연 방
  */
-async function playStage(def, { saved = null, lab = false, tutorial = false } = {}) {
+async function playStage(def, { saved = null, lab = false, tutorial = false, session = undefined } = {}) {   // session = 결과 보고서 캠페인 기록 배열(새 게임·이어하기에서 새로, 다음 시험실은 이어 감, 실험실은 null)
   if (screen === 'loading') return;
   player.lock(); menu.close(); paused = false;
-  director.resetStage();
+  director.resetStage(); hud.report.hide();   // 11/29 버그: 보고서 → 다음 시험실에서 보고서가 남아 있었음
   await loadStage(def);
   run.lab = lab;
-  run.after = lab ? '실험실로' : nextStage(def) ? '다음 시험실' : '메인 화면으로';   // 통과 화면의 [Enter] 안내
+  run.after = lab ? '실험실로' : nextStage(def) ? '다음 시험실' : '메인 화면으로';
+  run.afterLabel = lab ? L('실험실로', 'Back to lab') : nextStage(def) ? L('다음 시험실', 'Next test') : L('메인 화면으로', 'Main menu');   // 결과 보고서 버튼
+  run.final = !lab && !nextStage(def);   // 캠페인 마지막 → 결과 보고서에 스테이지별 요약
+  if (session !== undefined) run.session = session;   // 통과 화면의 [Enter] 안내
   run.start(saved); save();
   if (tutorial && room.tutorial) startTutorial();   // 새 게임 1스테이지: 빈 공간 튜토리얼부터 (끝나면 endTutorial → 맵 생성)
   else beginBuildIntro();
@@ -208,12 +220,12 @@ async function playStage(def, { saved = null, lab = false, tutorial = false } = 
   document.body.classList.remove('inmenu');
   screen = 'game';
   // 로딩 중에 Esc 등으로 잠금이 풀렸거나 브라우저가 막았으면: 일시 정지 메뉴에서 '이어하기'로 시작
-  if (!player.locked) openPause('재개를 누르면 시작합니다');
+  if (!player.locked) openPause(L('재개를 누르면 시작합니다', 'Press Resume to start'));
 }
 /** 시험 통과 뒤 Enter: 캠페인이면 다음 스테이지(발각 횟수 이어 감), 마지막이거나 실험실이면 메인 메뉴(실험실은 실험실 목록) */
 async function afterClear() {
   const nx = run.lab ? null : nextStage(stageDef);
-  if (nx) { await playStage(nx, { saved: { detections: run.detections } }); return; }
+  if (nx) { await playStage(nx, { saved: { detections: run.detections } }); return; }   // run.session은 그대로 이어 감
   const lab = run.lab;
   paused = false; await enterMainMenu();
   if (lab) menu.showLab();
@@ -221,18 +233,18 @@ async function afterClear() {
 /** 이어하기: 저장된 스테이지 id가 캠페인에 없으면(지운 스테이지·옛 저장) 첫 스테이지부터 */
 function continueGame() {
   const p = loadProgress(), def = findStage(p?.stage);
-  playStage(def && !isLab(def) ? def : CAMPAIGN[0], { saved: p });
+  playStage(def && !isLab(def) ? def : CAMPAIGN[0], { saved: p, session: [] });
 }
 // 개발 모드(npm run dev)에서만: 실험실 창에 캠페인 스테이지도 넣어 바로 고를 수 있게 (11/29 본인 요청 — 배포용 빌드(npm run build)에서는 import.meta.env.DEV = false라 빠짐)
 const DEV_STAGES = import.meta.env.DEV ? CAMPAIGN : [];
 const menu = new Menu({
   settings, labs: [...LAB, ...DEV_STAGES],
-  onNew: () => playStage(CAMPAIGN[0], { tutorial: true }),
+  onNew: () => playStage(CAMPAIGN[0], { tutorial: true, session: [] }),
   onContinue: continueGame,
-  onLab: (def) => playStage(def, { lab: isLab(def) }),   // 개발 모드로 고른 캠페인 스테이지는 캠페인처럼(통과하면 다음 스테이지)
-  onResume: () => { menu.note('마우스를 잠그는 중…'); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
+  onLab: (def) => playStage(def, { lab: isLab(def), session: isLab(def) ? null : [] }),   // 개발 모드로 고른 캠페인 스테이지는 캠페인처럼(통과하면 다음 스테이지)
+  onResume: () => { menu.note(L('마우스를 잠그는 중…', 'Locking the mouse…')); player.lock(); },   // 실제로 잠기면(pointerlockchange) 메뉴를 닫음
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
-  onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); menu.note('재시작 — 마우스를 잠그는 중…'); player.lock(); },
+  onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); menu.note(L('재시작 — 마우스를 잠그는 중…', 'Restarting — locking the mouse…')); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
   onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab) menu.showLab(); },
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run, sound }); },
@@ -244,7 +256,7 @@ document.addEventListener('pointerlockchange', () => {
   //  (11/27 버그: 통과 화면에서 Alt+Tab → 일시 정지 창이 어두운 막 뒤에 열려 보이지 않고, 메뉴가 열려 있어 Enter·R이 무시됨)
   if (run.started && !['over', 'dead', 'clear'].includes(run.mode)) openPause();
 });
-document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).'); });
+document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note(L('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).', 'The browser blocked mouse lock. Try again in a second (it is blocked briefly after Esc).')); });
 addEventListener('mousedown', (e) => { if (e.button === 0 && screen === 'game' && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
 addEventListener('wheel', (e) => { if (screen === 'game' && run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
 
@@ -256,6 +268,8 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 applySettings(settings, { pipe, player, run, sound });
+menu.renderOptions();
+onLang(() => menu.renderOptions());   // 언어를 바꾸면 메뉴 글자도
 
 // ---------------- 스테이지 로딩 ----------------
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
@@ -309,11 +323,11 @@ function warmShaders() {
 /** 일시 정지 창 (세상 멈춤). 제목 옆에 시험실 이름 · 발각 횟수 */
 function openPause(note = '') {
   paused = true;
-  menu.openPause({ sub: `${run.lab ? '실험실 · ' : ''}${room.id} ${room.title ?? ''} · 발각 ${run.detections}회`, goal: room.goal ?? '', note });
+  menu.openPause({ sub: `${run.lab ? L('실험실 · ', 'Lab · ') : ''}${room.id} ${tr(room.title ?? '')} · ${L(`발각 ${run.detections}회`, `${run.detections} detections`)}`, goal: room.goal ?? '', note });
 }
 async function enterMainMenu({ warm = false } = {}) {
   document.exitPointerLock?.();   // 11/27 버그: 통과 화면 → Enter → 메인 화면에서 마우스가 잠긴 채로 남아 커서가 안 보였음
-  director.resetStage();
+  director.resetStage(); hud.report.hide();
   await loadStage(MENU_ROOM, { minTime: warm ? 1.2 : 0.9, extra: warm ? warmShaders : null });
   run.started = false; run.lab = false; run.reset(true);
   document.body.classList.remove('hack', 'dead', 'dead-late');   // 게임 중(해킹 모드 등)에 나왔을 때 남은 화면 상태 정리
@@ -361,7 +375,13 @@ function frame(now) {
 let lastLights = [];
 /** 게임 화면 그리기: 마지막으로 그린 카메라·설정을 기억해 일시 정지 중에도 같은 장면을 다시 그릴 수 있게 */
 let lastDraw = null, redrawT = 0, pauseT = 0;
-function draw(cam, view) { lastDraw = [cam, view]; pipe.render(cam, view); }
+function draw(cam, view) {
+  lastDraw = [cam, view];
+  // 결과 보고서 + 엘리베이터 암전이 끝난 뒤: 장면이 검은 막(#fade) 뒤에 완전히 가려지므로 그리지 않음 (11/29 — GPU를 쉬게 함.
+  //  헤드리스 시험에서는 렌더링 부하 때문에 '기록 저장' 클릭이 내려받기로 이어지지 않던 문제도 이것으로 사라짐)
+  if (run.elev?.done && !hud.report.el.hidden) return;
+  pipe.render(cam, view);
+}
 // 창이 가려졌다 돌아옴(Alt+Tab)·포커스·크기 변경: 1초 동안 매 프레임 다시 그림
 for (const ev of ['focus', 'blur', 'resize', 'pageshow']) addEventListener(ev, () => { redrawT = 1; });
 document.addEventListener('visibilitychange', () => { redrawT = 1; });

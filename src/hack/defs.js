@@ -5,11 +5,12 @@
 //  cost      처리 용량 비용 / cooldown 재사용 대기(세상 시간 초)
 //  stats     스킬로 바뀌는 수치의 기본값
 //  apply(target, stats, ctx) → 효과 { until } — 대상 상태를 바꾸고 끝나는 시각을 돌려줌
+import { L } from '../i18n.js';
 export const HACKS = {
   shutdown: {
     id: 'shutdown',
     name: '강제 종료',
-    describe: (s) => `${s.duration}초 동안 전원을 끔`,
+    describe: (s) => L(`${s.duration}초 동안 전원을 끔`, `Cuts power for ${s.duration} s`),
     targets: ['cctv', 'drone'],
     cost: 2,
     cooldown: 0,
@@ -28,7 +29,7 @@ export const HACKS = {
   view: {
     id: 'view',
     name: '시점 보기',
-    describe: (s) => `${s.duration}초 동안 이 카메라의 눈으로 봄`,
+    describe: (s) => L(`${s.duration}초 동안 이 카메라의 눈으로 봄`, `See through this camera for ${s.duration} s`),
     targets: ['cctv'],
     cost: 1,
     cooldown: 0,
