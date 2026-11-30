@@ -296,7 +296,7 @@ export class Director {
     if (nt !== G.term) { G.term = nt; G.t = 0; G.seen = false; }
     if (!nt) return;
     if (run.target?.term === nt) G.seen = true;
-    if (!G.seen || run.expo > 0.02 || run.keypad) return;
+    if (!G.seen || run.expo > 0.02 || run.kpBusy) return;
     G.t += dt;
     if (G.t >= 20) this.react('N1');
     if (G.t >= 45 && this.react('N2')) this.showHint(() => `${kbd('interact')}&nbsp; ${L('단말기 접속', 'Use terminal')}`, 6, () => nt !== run.nextTerminal());
@@ -311,7 +311,7 @@ export class Director {
     if (run.elevator?.active && run.exitOpen()) { this.elevWait += dt; if (this.elevWait >= 30) this.chat('XP1', run); } else this.elevWait = 0;
     // 1인칭·노출 0·키패드·시점 보기 아님·대사 없음 상태로 60초 동안 거의 안 움직임
     const still = this.idlePos && Math.hypot(P.pos.x - this.idlePos.x, P.pos.z - this.idlePos.z) < 0.05;
-    if (run.mode === 'fp' && still && run.expo < 0.02 && !run.keypad && !run.viewing && !this.radio.busy) { this.idle += dt; if (this.idle >= 60) this.chat('XP2', run); }
+    if (run.mode === 'fp' && still && run.expo < 0.02 && !run.kpBusy && !run.viewing && !this.radio.busy) { this.idle += dt; if (this.idle >= 60) this.chat('XP2', run); }
     else this.idle = 0;
     this.idlePos = { x: P.pos.x, z: P.pos.z };
     // 해킹 모드를 60초 넘게 켜 둠 (실제 시간)

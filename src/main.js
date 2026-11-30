@@ -10,6 +10,8 @@ import { Clock } from './time.js';
 import { Pipeline, LAYER } from './render/pipeline.js';
 import { CAMPAIGN, LAB, MENU_ROOM, findStage, isLab, nextStage } from './level/stages.js';
 import { buildRoom, withMat, boxGeometry } from './level/build.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { keypadScreenBoxes } from './level/kit.js';
 import { Doors } from './level/doors.js';
 import { terminalTargets } from './level/terminals.js';
 import { makeSmoke } from './render/smoke.js';
@@ -51,7 +53,7 @@ const mk = (geo, mat, layer = LAYER.WORLD) => { const m = new THREE.Mesh(withMat
 
 // ---------------- 스테이지(방) ----------------
 let room, staticMesh, devices, doors, elevator, terms = [], stageDef = null;
-let itemMeshes = [], board = null, boardCode = null;   // 3스테이지 (11/29): 집는 물건(카드키) 메시 · 화이트보드 숫자 메시
+let itemMeshes = [], board = null, boardCode = null, keyHL = [], kpScreens = [];   // keyHL = 키패드 버튼 강조 테두리, kpScreens = 키패드 화면 글자 (11/30)   // 3스테이지 (11/29): 집는 물건(카드키) 메시 · 화이트보드 숫자 메시
 /**
  * 화이트보드 비밀번호 (11/29): 7분절 숫자를 검은 막대 상자로 (모든 메시가 같은 장면 셰이더 — 빛·외곽선·해킹 모드 테두리가 그대로).
  * 매번 무작위라 방 메시에 굽지 않고 따로 만들어 바꿔 끼움. wb = { x, y, z } 판 앞면 가운데, 숫자는 +z를 봄(판이 남쪽을 보는 북쪽 벽 안쪽 면)
@@ -80,6 +82,7 @@ function buildStage(def) {
     for (const t of terms) { t.path.geometry.dispose(); t.group.traverse(m => m.geometry?.dispose()); }
     for (const m of itemMeshes) { scene.remove(m); m.geometry.dispose(); }
     if (board) { scene.remove(board); board.traverse(m => m.geometry?.dispose()); board = null; boardCode = null; }
+    for (const m of [...keyHL, ...kpScreens]) { scene.remove(m); m.geometry.dispose(); }
   }
   stageDef = def;
   room = buildRoom(def);
@@ -94,7 +97,17 @@ function buildStage(def) {
   pipe.setSmoke(AL?.nozzles ? makeSmoke(AL.nozzles, new THREE.Box3(new THREE.Vector3(...AL.smoke.min), new THREE.Vector3(...AL.smoke.max))) : null);
   // 집는 물건: 카드키 = 청록 발광 얇은 판 (조작할 수 있는 것 = 청록, 세계 색 규칙) — 주우면 숨김
   itemMeshes = room.items.map(it => { const m = mk(new THREE.BoxGeometry(0.13, 0.012, 0.085), MAT.CYAN); m.position.copy(it.pos); m.rotation.y = 0.4; m.userData.item = it.id; scene.add(m); return m; });
+  keyHL = room.terminals.filter(T => T.keys).map(T => { const m = new THREE.Mesh(keyFrameGeometry(T), pipe.worldMat); m.visible = false; m.userData.term = T; scene.add(m); return m; });
+  kpScreens = room.terminals.filter(T => T.panel).map(T => { const m = new THREE.Mesh(kpScreenGeometry(T, '____'), pipe.worldMat); m.userData = { term: T, text: '____' }; scene.add(m); return m; });
   for (const t of devices.targets()) { t.sel = false; t.avail = 1; }
+}
+/** 키패드 화면 글자 → 메시 하나 (외곽선 없는 청록 막대) */
+const kpScreenGeometry = (T, text) => mergeGeometries(keypadScreenBoxes(T.panel, text).map(b => boxGeometry(b, false)));
+/** 키패드 버튼 강조 테두리 (11/30): 버튼 둘레 청록 막대 4개를 한 메시로 — 조준한 버튼 자리로 옮겨 그림 (그리기 호출 1번, 키패드를 연 동안만) */
+function keyFrameGeometry(T) {
+  const ax = Math.abs(T.face.x) > 0.5, [hx, hy, hz] = T.keyHalf, KU = ax ? hz : hx, KV = hy, D = 0.0115, t = 0.003;
+  const b = (u, v, hu, hv) => boxGeometry([ax ? [0, v, u] : [u, v, 0], ax ? [D, hv, hu] : [hu, hv, D], MAT.CYAN], false);
+  return mergeGeometries([b(0, KV + t, KU + 2 * t, t), b(0, -KV - t, KU + 2 * t, t), b(KU + t, 0, t, KV + 2 * t), b(-KU - t, 0, t, KV + 2 * t)]);
 }
 buildStage(MENU_ROOM);
 
@@ -160,12 +173,11 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyR') retryClear();
     return;
   }
-  // 키패드 입력 중 (11/29): 숫자·Backspace는 키패드로. E = 닫기, Tab = 닫고 해킹 모드 (아래에서 그대로 처리)
-  if (run.keypad) {
+  // 키패드 (11/30 '바로 누르기'): 1인칭으로 범위 안 키패드를 조준하고 있으면 숫자·Backspace도 입력 (클릭이 기본, 열기·닫기 없음)
+  if (run.keypad && run.mode === 'fp' && run.target?.term === run.keypad.term) {
     const dg = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
     if (dg) { run.keypadKey(dg[1]); return; }
     if (e.code === 'Backspace') { e.preventDefault(); run.keypadBack(); return; }
-    if (!isKey(e.code, 'interact') && !isKey(e.code, 'hack') && e.code !== 'F3') return;
   }
   if (isKey(e.code, 'interact')) run.interact();
   if (isKey(e.code, 'hack')) run.toggleHack();
@@ -282,6 +294,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('pointerlockerror', () => { if (menu.visible) menu.note(L('브라우저가 마우스 잠금을 막았습니다. 1초 뒤 다시 눌러 주세요 (Esc 직후에는 잠시 막힘).', 'The browser blocked mouse lock. Try again in a second (it is blocked briefly after Esc).')); });
 addEventListener('mousedown', (e) => { if (e.button === 0 && screen === 'game' && run.started && run.mode === 'hack' && player.locked) run.interact(); });   // 해킹 모드: 클릭으로도 적용
+addEventListener('mousedown', (e) => { if (e.button === 0 && screen === 'game' && run.started && run.mode === 'fp' && run.keypad && player.locked && !paused) run.keypadPress(); });   // 키패드 (11/30): 범위 안에서 조준한 버튼을 클릭으로 바로
 addEventListener('wheel', (e) => { if (screen === 'game' && run.started && run.mode === 'hack' && e.deltaY) run.selectHack(Math.sign(e.deltaY)); }, { passive: true });   // 해킹 창에서 해킹 고르기
 
 // ---------------- 크기·루프 ----------------
@@ -501,6 +514,22 @@ function syncStageExtras() {
     board = makeBoardDigits(run.password, room.whiteboard); scene.add(board); boardCode = run.password;
   }
   if (board) board.visible = built;
+  const kp = run.keypad;
+  for (const m of keyHL) {
+    const k = kp?.term === m.userData.term && kp.hover && m.userData.term.keys.find(q => q.key === kp.hover);
+    m.visible = built && !!k && run.clock.real - (kp.pressT ?? -9) > 0.08;   // 누른 순간 0.08초 꺼짐 = 눌렸다는 표시
+    if (k) m.position.set(...k.box[0]);
+  }
+  // 키패드 화면 (11/30): 입력한 숫자(빈 칸 _) · 열림 'OPEn' · 틀림 'Err'(0.8초). 글자가 바뀔 때만 막대 상자를 한 메시로 다시 만듦
+  for (const m of kpScreens) {
+    const T = m.userData.term, d = run.doors.byId[T.opens];
+    const text = run.doors.isOpen(d.id) || d.opening ? 'OPEn' : run.clock.real - run.kpErrT < 0.8 ? 'Err ' : ((kp?.term === T ? kp.entry : '') + '____').slice(0, 4);
+    if (text !== m.userData.text) {
+      m.userData.text = text; m.geometry.dispose();
+      m.geometry = kpScreenGeometry(T, text);
+    }
+    m.visible = built;
+  }
 }
 function step(dt) {
   syncStageExtras();

@@ -21,6 +21,7 @@ import { HACK_ORDER } from '../hack/defs.js';
 import { updateTargets } from '../hack/targeting.js';
 import { DeathSequence } from './death.js';
 import { segmentHitsBox } from '../stealth/detect.js';
+const _eye = new THREE.Vector3(), _dir = new THREE.Vector3(), _hit = new THREE.Vector3(), _best = new THREE.Vector3();   // 키패드 조준 (매 프레임 새로 만들지 않게)
 import { exposureEach as expoEach } from '../stealth/detect.js';
 import { L as lang, tr } from '../i18n.js';   // 언어 (11/29): lang('한국어', 'English')
 
@@ -56,7 +57,7 @@ export class TestRun {
     this.tut = null;             // 1스테이지 빈 공간 튜토리얼 중 { camK, camOn, tabShown } — 몸이 멈추고 발각·상호작용 없음, Tab·시점·분석만
     // 3스테이지 (11/29, 설계 기록 185번)
     this.items = new Set();      // 가진 물건 (카드키)
-    this.keypad = null;          // 키패드 입력 중 { term, entry } — 세상 시간은 그대로 흐름(긴장), 몸은 멈춤
+    this.keypad = null;          // 범위 안 키패드 { term, entry, hover, pressT } (11/30 '바로 누르기': 열기·닫기 없음, 1인칭으로 1.8 m 안이면 생기고 벗어나면 입력과 함께 사라짐. 몸은 그대로 움직임)
     this.viewing = null;         // 시점 보기 중 { cam, left, dur, yaw0, pitch0 } — 그 감시 카메라의 눈으로 봄
     this.zone = null;            // 지금 구역 (구역 있는 방만) — 에어 샤워에서 바뀜
     this.air = null;             // 에어 샤워 진행 { t, switched }
@@ -120,7 +121,7 @@ export class TestRun {
     if (full) this.checkpoint = null;
     this.tut = null;
     // 대사용 이번 시도 기록 (dialogue/director.js): 살아 있는 실제 시간, 노출 경고가 이어진 시간(장치마다), 해킹 실행 횟수, 카드키 주운 때, 키패드 오답 수
-    this.lifeT = 0; this.riseT = []; this.hacksUsed = 0; this.pickT = null; this.kpWrong = 0; this.clearExpo = 0; this.deathCtx = null;
+    this.lifeT = 0; this.riseT = []; this.hacksUsed = 0; this.pickT = null; this.kpWrong = 0; this.kpErrT = -9; this.clearExpo = 0; this.deathCtx = null;
     const cp = this.checkpoint, s = cp ?? this.room.start;
     this.player.place(s.x, s.z, s.yaw, s.pitch ?? 0);
     this.mode = 'fp'; this.expo = 0; this.expoBy = []; this.death = null; this.elev = null; this.elevator?.reset();
@@ -165,7 +166,6 @@ export class TestRun {
   interact() {
     if (this.mode === 'dead' || this.mode === 'over') return;
     if (this.viewing) { this.exitView(); return; }       // 시점 보기 중 E = 보기 끝
-    if (this.keypad) { this.keypad = null; return; }     // 키패드 입력 중 E = 닫기
     if (this.mode === 'hack') { this.applyHack(this.hackList()[this.hackSel]); return; }
     const t = this.target;
     if (this.tut) return;   // 빈 공간 튜토리얼: 단말기 없음
@@ -184,8 +184,8 @@ export class TestRun {
     if (T.kind === 'reader' && !this.items.has(T.item) && !this.doors.isOpen(T.opens)) {
       this.cue('deny'); this.talk('readerDenied'); this.say(lang(`${T.short}: ${this.itemName(T.item)} 필요`, `${tr(T.short)}: ${tr(this.itemName(T.item))} required`)); return;
     }
-    if (T.kind === 'keypad' && !this.doors.isOpen(T.opens) && !this.doors.byId[T.opens].opening) {
-      this.keypad = { term: T, entry: '' }; this.cue('click'); return;
+    if (T.kind === 'keypad' && !this.doors.isOpen(T.opens) && !this.doors.byId[T.opens].opening) {   // 키패드는 E가 아니라 버튼을 직접 누름 (11/30) — E는 안내만
+      this.say(lang(`${T.short}: 버튼을 조준하고 클릭 (숫자 키도 됨)`, `${tr(T.short)}: aim at a button and click (number keys work too)`)); return;
     }
     const door = this.doors.byId[T.opens];
     if (this.doors.open(t.term.opens)) {
@@ -245,15 +245,53 @@ export class TestRun {
   // ---- 키패드 (11/29): 숫자 4자리 → 맞으면 문이 열림, 틀리면 거부음 + 처음부터 ----
   keypadKey(d) {
     const k = this.keypad; if (!k) return;
-    k.entry += d; this.cue('keypadKey');   // 숫자 하나마다 (11/29 본인: select_002)
+    k.entry += d; k.pressT = this.clock.real; this.cue('keypadKey');   // 숫자 하나마다 (11/29 본인: select_002)
     if (k.entry.length < 4) return;
     if (k.entry === this.password) {
       const door = this.doors.byId[k.term.opens];
       this.doors.open(door.id); this.cue('keypadOk'); this.keypad = null;   // 비밀번호 맞음 (11/29 본인: question_004)
       this.events.push({ type: 'open', door: door.name, done: door.verb.done, term: k.term.short, exit: false });
-    } else { this.cue('deny'); this.kpWrong++; this.talk({ name: 'keypadWrong', n: this.kpWrong }); this.say(lang(`${k.term.short}: 비밀번호가 틀림`, `${tr(k.term.short)}: wrong passcode`)); k.entry = ''; }
+    } else { this.cue('deny'); this.kpWrong++; this.talk({ name: 'keypadWrong', n: this.kpWrong }); this.say(lang(`${k.term.short}: 비밀번호가 틀림`, `${tr(k.term.short)}: wrong passcode`)); k.entry = ''; this.kpErrT = this.clock.real; }   // kpErrT = 키패드 화면 'Err' (main.js)
   }
-  keypadBack() { if (this.keypad) this.keypad.entry = this.keypad.entry.slice(0, -1); }
+  keypadBack() { const k = this.keypad; if (k) { k.entry = k.entry.slice(0, -1); k.pressT = this.clock.real; } }
+  /** 키패드 버튼 (11/30): 조준점 광선이 맞는 버튼 → 키 이름('0'–'9' · 'back' · 'C') 또는 null. 버튼 12개 광선–상자, 맞은 점까지 다른 상자에 가리면 null */
+  keypadAim(fpCam) {
+    const T = this.keypad?.term; if (!T?.keys) return null;
+    T._kb ??= T.keys.map(k => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...k.box[0]), new THREE.Vector3(...k.box[1]).multiplyScalar(2)));
+    const ray = new THREE.Ray(fpCam.getWorldPosition(_eye), fpCam.getWorldDirection(_dir));
+    let best = null, bd = Infinity;
+    T._kb.forEach((b, i) => { const hit = ray.intersectBox(b, _hit); if (hit) { const d = hit.distanceTo(ray.origin); if (d < bd) { bd = d; best = i; _best.copy(hit); } } });
+    if (best === null) return null;
+    _best.addScaledVector(T.face, 0.02);   // 버튼 앞 2 cm 점까지 가림 확인 (문·소품 너머로 눌리지 않게)
+    if (this.lightColliders().some(b => segmentHitsBox(_eye, _best, b, 0.02))) return null;
+    return T.keys[best].key;
+  }
+  /** 매 프레임: 1인칭으로 키패드 앞 1.8 m 안이면 그 키패드를 '범위 안'으로(입력 유지), 벗어나거나 해킹 모드·시점 보기면 입력과 함께 비움 */
+  updateKeypad(fpCam) {
+    let T = null;
+    if (this.mode === 'fp' && !this.viewing && !this.tut) {
+      fpCam.getWorldPosition(_eye);
+      for (const t of this.room.terminals) {
+        if (t.kind !== 'keypad' || !t.keys || this.doors.isOpen(t.opens) || this.doors.byId[t.opens].opening) continue;
+        _best.copy(t.pos).addScaledVector(t.face, 0.12); _best.y = t.aimY;
+        if (_dir.subVectors(_eye, _best).dot(t.face) <= 0 || _eye.distanceTo(_best) > t.range) continue;   // 판 앞에서, 단말기와 같은 거리 안
+        T = t; break;
+      }
+    }
+    if (!T) { this.keypad = null; return; }
+    if (this.keypad?.term !== T) this.keypad = { term: T, entry: '', hover: null, pressT: -9 };
+    this.keypad.hover = this.keypadAim(fpCam);
+  }
+  /** 입력 중 = 범위 안에서 숫자가 남아 있거나 3초 안에 누름 (대사 XD4 '입력하는 동안에도 감시'·잡담 억제·발각 기록) */
+  get kpBusy() { const k = this.keypad; return !!k && (k.entry.length > 0 || this.clock.real - k.pressT < 3); }
+  /** 클릭: 조준한 버튼 누르기 (빈 곳 클릭은 아무 일 없음) */
+  keypadPress() {
+    const k = this.keypad; if (!k || !k.hover) return;
+    k.pressT = this.clock.real;
+    if (k.hover === 'back') { if (k.entry) { this.keypadBack(); this.cue('keypadKey'); } return; }
+    if (k.hover === 'C') { if (k.entry) { k.entry = ''; this.cue('keypadKey'); } return; }
+    this.keypadKey(k.hover);
+  }
 
   /** 해킹 판정에 넘기는 상황 값: 세상 시간, 시험실, 쓸 수 있는 해킹 목록(null = 전부) */
   hackCtx() { return { world: this.clock.world, room: this.room.id, allowed: this.room.hacks }; }
@@ -291,7 +329,7 @@ export class TestRun {
       }
       this.deathCtx = {
         name: L.name, kind: dev.def.path ? 'drone' : 'cctv', pos: P.pos.clone(),
-        keypad: !!this.keypad, viewing: !!this.viewing, hack: this.mode === 'hack', air: !P.onGround, crouchSafe,
+        keypad: this.kpBusy, viewing: !!this.viewing, hack: this.mode === 'hack', air: !P.onGround, crouchSafe,
         recentOn: dev.offUntil > 0 && w - dev.offUntil >= 0 && w - dev.offUntil <= 1.5,   // 강제 종료가 풀린 지 1.5초(세상 시간) 안
         exitOpen: this.exitOpen() && !!this.elevator?.active, lifeT: this.lifeT ?? 99, cp: !!this.checkpoint,
         sincePick: this.pickT != null ? this.lifeT - this.pickT : Infinity, warnT: this.riseT?.[i] ?? 0,
@@ -397,7 +435,7 @@ export class TestRun {
     }
     if (this.mode === 'clear' && this.elev) { this.stepElevator(dt); return this.devices.lights(this.clock.world); }
     // 결정 D5(11/26 변경): 해킹 모드에서도 이동 — 속도는 세상 시간 배율만큼. 키패드 입력·시점 보기 중에는 몸이 멈춤(11/29)
-    P.canMove = this.mode !== 'clear' && this.started && !this.keypad && !this.viewing && !this.tut && !this.labBusy;   // labBusy = 실험실 원리 노트·조정 콘솔 화면을 연 동안   // 튜토리얼: 몸은 멈춤, 시점·Tab만
+    P.canMove = this.mode !== 'clear' && this.started && !this.viewing && !this.tut && !this.labBusy;   // labBusy = 실험실 원리 노트·조정 콘솔 화면을 연 동안   // 튜토리얼: 몸은 멈춤, 시점·Tab만
     P.canLook = this.mode !== 'clear' && !(this.tut && !this.tut.lookOk);   // 튜토리얼: V7('카메라를 잠깐 바라봐')부터 시점이 풀림 (11/30 본인 — 전에는 해킹 모드를 켜면 바로)   // 결정 D1: 해킹 모드에서도 시점은 돌아감(조준점으로 고르기). 시점 보기 중에는 마우스가 카메라를 돌림
     //  빈 공간 튜토리얼: 해킹 모드를 처음 켤 때까지 시점 고정 (11/29 본인 요청 — 시범 카메라가 화면 위쪽 가운데에 보이는 시작 시점 그대로)
     P.update(dt, this.clock.scale);                     // 몸(이동·앉기·중력)은 세상 시간 배율을 따름 (지난 프레임 배율, 차이 1프레임)
@@ -472,6 +510,7 @@ export class TestRun {
       }
     }
     else { T.forEach(t => { t.sel = false; t.avail = 1; }); this.target = this.mode === 'fp' && !this.tut ? this.aimTerminal(fpCam) : null; }
+    this.updateKeypad(fpCam);   // 키패드: 범위 안·조준한 버튼 (main.js가 강조 테두리·화면 글자)
     return lights;
   }
 }

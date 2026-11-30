@@ -38,7 +38,7 @@ export class HackPanel {
       + `<div class="kv"><span>${L('연결', 'Linked')}</span><em class="on">${esc(tr(d.name))}</em></div>`
       + `<div class="kv"><span>${L('상태', 'State')}</span><em class="${open ? 'on' : ''}">${tr(open ? d.verb.done : d.verb.closed)}</em></div>`
       + `<div class="kv"><span>${L('거리', 'Distance')}</span><em>${dist.toFixed(1)} m</em></div>`
-      + `<div class="kv"><span>${L('접속', 'Access')}</span><em class="${near ? 'on' : ''}">${near ? L(`해킹 모드 끄고 ${kbd('interact')}`, `Exit hack mode, ${kbd('interact')}`) : L(`${T.range} m 안에서 ${kbd('interact')}`, `${kbd('interact')} within ${T.range} m`)}</em></div>`
+      + `<div class="kv"><span>${L('접속', 'Access')}</span><em class="${near ? 'on' : ''}">${T.kind === 'keypad' ? (near ? L('해킹 모드 끄고 버튼 클릭', 'Exit hack mode, click buttons') : L(`${T.range} m 안에서 버튼 클릭`, `Click buttons within ${T.range} m`)) : near ? L(`해킹 모드 끄고 ${kbd('interact')}`, `Exit hack mode, ${kbd('interact')}`) : L(`${T.range} m 안에서 ${kbd('interact')}`, `${kbd('interact')} within ${T.range} m`)}</em></div>`
       + (t.dev.analyzed ? `<div class="kv"><span>${L('스캔', 'Scan')}</span><em class="on">${L('완료 · 바닥에 연결 경로', 'done · route on floor')}</em></div>`
         : `<div class="kv"><span>${L('스캔', 'Scan')}</span><em>${L('스캔 중', 'scanning')}</em></div><div class="meter an"><i style="width:${Math.min(100, (t.dev.aimT ?? 0) / CONFIG.hack.analyzeTime * 100).toFixed(0)}%"></i></div>`);
     if (info !== this.lastInfo) { this.info.innerHTML = info; this.lastInfo = info; }

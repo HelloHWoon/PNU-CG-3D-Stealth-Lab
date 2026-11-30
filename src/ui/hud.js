@@ -45,7 +45,7 @@ export class Hud {
     this.term = new TerminalInfo();   // 단말기를 바라보면 연결된 문 표시 (11/27)
     this.dir = new DetectDir();       // 방향 감지 표시 (11/29)
     this.report = new Report();       // 결과 보고서 (11/29)
-    this.el = Object.fromEntries(['fade', 'over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big', 'keypad', 'rec', 'ts', 'camHint', 'goalToast']
+    this.el = Object.fromEntries(['fade', 'over', 'msg', 'tabHint', 'hRoom', 'hGoal', 'hAn', 'hdet', 'perf', 'hackTag', 'capNum', 'capRate', 'capCells', 'reticle', 'big', 'rec', 'ts', 'camHint', 'goalToast']
       .map(k => [k, $(k)]));
     const b = this.el.big;
     this.bigEl = { k: b.querySelector('.bkk'), t: b.querySelector('.bt'), s: b.querySelector('.bs'), h: b.querySelector('.bh') };
@@ -139,12 +139,7 @@ export class Hud {
       [...e.capCells.children].forEach((c, i) => { c.firstChild.style.width = `${(THREE.MathUtils.clamp(H.capacity - i, 0, 1) * 100).toFixed(0)}%`; });
     }
 
-    // 키패드 입력 창 (11/29): 4칸 + 안내. 세상은 그대로 흐름
-    const kp = run.keypad;
-    setHidden(e.keypad, !kp); document.body.classList.toggle('kp', !!kp);
-    if (kp) setHTML(e.keypad, `<div class="kt">${esc(tr(kp.term.short))} · ${esc(tr(run.doors.byId[kp.term.opens].name))}</div>`
-      + `<div class="kd">${[0, 1, 2, 3].map(i => `<i>${kp.entry[i] ?? ''}</i>`).join('')}</div>`
-      + `<div class="kh">${kbdRaw('0–9')} ${L('입력', 'enter')} · ${kbdRaw('Backspace')} ${L('지우기', 'delete')} · ${kbd('interact')} ${L('닫기', 'close')}<br>${L('입력하는 동안에도 감시는 계속됨', 'Cameras keep watching while you type')}</div>`);
+    // 키패드 입력 창 (11/29) → 11/30 '바로 누르기'로 없앰: 입력은 벽 키패드 화면(main.js)과 단말기 꼬리표(terminalInfo.js)에 표시
     // 시점 보기 (11/29): 감시 카메라 화면 표시(예전 시제품의 #rec·#ts·#camHint 재사용) — 해킹 모드 정보 층은 숨김
     const vw = run.viewing;
     document.body.classList.toggle('cam', !!vw);

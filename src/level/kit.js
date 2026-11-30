@@ -107,13 +107,65 @@ export function pickupAt(name, [x, y, z], { item, label = name, zone = null } = 
 /** 벽 패널 (카드 리더·키패드): 벽 면 앞의 작은 검은 판 + 청록 화면. kind = 'reader'(물건 item 필요) | 'keypad'(비밀번호) */
 /** where = 어디에 있는지(꼬리표·정보 창의 둘째 줄, 예: '에어 샤워 입구'). 이름(name)은 기기 이름 그대로 표시 (11/29: 짧은 이름에 방 이름을 넣어 '키패드'가 '에어 샤워'로 보였음) */
 export function wallPanelAt(name, x, zc, { face = '+z', kind, opens, item = null, short = null, where = null, zone = null, y = 1.25 } = {}) {
+  if (kind === 'keypad') return keypadAt(name, x, zc, { face, opens, short, where, zone, y });
   const [fx, fz] = FACE[face], ax = fx !== 0;
   const box = (off, half, yy, hy) => [[x + fx * off, yy, zc + fz * off], ax ? [half[1], hy, half[0]] : [half[0], hy, half[1]]];
-  const body = box(0.03, [0.11, 0.03], y, 0.16), screen = box(0.062, [0.08, 0.004], y + 0.05, kind === 'keypad' ? 0.04 : 0.06);
+  const body = box(0.03, [0.11, 0.03], y, 0.16), screen = box(0.062, [0.08, 0.004], y + 0.05, 0.06);
   return {
     props: [[...body, MAT.BLACK, 0]],
     decals: [[...screen, MAT.CYAN]],
     terminal: { name, short: short ?? name, where, zone, kind, item, pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], aimY: y, range: 1.8, opens, boxes: [body, screen] },
+  };
+}
+/**
+ * 키패드 (11/30 본인 '키패드 크기 키워서, 마우스 클릭으로' → '상호작용 없이 바로 누르기'): 40 × 54 cm 검은 판 + 위쪽 화면(입력 숫자) + 버튼 12개(3 × 4, 1 cm 튀어나옴).
+ * 버튼 글자 = 화이트보드 숫자와 같은 7분절 막대 상자(청록 발광, 어두운 곳에서도 보임). 판은 소품(충돌·빛 가림), 버튼·글자는 그리기만 —
+ * 전부 방 메시 한 덩어리에 합쳐지므로 그리기 호출이 늘지 않음. keys = 버튼별 { key, box } (조준점 광선–상자로 고르기, game/test.js)
+ * 판 안 좌표: u = 판을 바라볼 때 오른쪽, v = 위, off = 벽에서 앞으로
+ */
+const SEG7 = { a: [0, 1, 1], b: [1, 0.5, 0], c: [1, -0.5, 0], d: [0, -1, 1], e: [-1, -0.5, 0], f: [-1, 0.5, 0], g: [0, 0, 1] };   // [u, v, 가로?] (반폭·반높이 단위) — main.js 화이트보드와 같은 표
+const DIGIT7 = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', C: 'adef',
+  _: 'd', O: 'abcdef', P: 'abefg', E: 'adefg', n: 'ceg', r: 'eg', ' ': '' };   // 화면 글자: _ = 빈 칸, OPEn = 열림, Err = 틀림
+export const KEYPAD_KEYS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['back', '0', 'C']];   // back = 한 칸 지우기, C = 모두 지우기
+/** 판 안 좌표 (u = 판을 바라볼 때 오른쪽, v = 위, off = 벽에서 앞으로, 반크기 hu·hv·hd) → 월드 상자 [중심, 반크기] */
+function panelFrame({ x, zc, y, face }) {
+  const [fx, fz] = FACE[face], ax = fx !== 0, rx = fz, rz = -fx;   // 오른쪽 = (fz, 0, −fx)
+  return (u, v, off, hu, hv, hd) => [[x + fx * off + rx * u, y + v, zc + fz * off + rz * u], ax ? [hd, hv, hu] : [hu, hv, hd]];
+}
+/** 7분절 글자 하나 → 막대 상자들 (판 안 좌표 u·v 중심, 반폭 W, 반높이 H, 굵기 T, 앞면 off) */
+function seg7(at, ch, u, v, W, H, T, off, out, mat = MAT.CYAN) {
+  for (const sg of DIGIT7[ch] ?? '') {
+    const [su, sv, horiz] = SEG7[sg];
+    out.push([...at(u + su * W, v + sv * H, off, horiz ? W + T / 2 : T / 2, horiz ? T / 2 : H / 2, 0.0015), mat]);
+  }
+}
+/** 키패드 화면 글자 (11/30): 입력한 숫자 4칸(빈 칸 = _) 또는 'OPEn' · 'Err' — main.js가 글자가 바뀔 때만 이 상자들로 메시를 다시 만듦 */
+export function keypadScreenBoxes(panel, text) {
+  const at = panelFrame(panel), out = [];
+  [...text.padEnd(4, ' ').slice(0, 4)].forEach((ch, i) => seg7(at, ch, (i - 1.5) * 0.065, 0.2, 0.013, 0.019, 0.006, 0.0655, out));
+  return out;
+}
+export function keypadAt(name, x, zc, { face = '+z', opens, short = null, where = null, zone = null, y = 1.25 } = {}) {
+  const [fx, fz] = FACE[face], ax = fx !== 0, panel = { x, zc, y, face }, at = panelFrame(panel);
+  // 화면 = 검은 판(2 mm 튀어나옴, 외곽선으로 테두리) 위 청록 7분절 글자 (11/30 '바로 누르기': 입력을 세상 안 화면에 표시)
+  const body = at(0, 0, 0.03, 0.2, 0.27, 0.03), screen = at(0, 0.2, 0.062, 0.15, 0.035, 0.002);
+  const KU = 0.042, KV = 0.033, W7 = 0.015, H7 = 0.024, T7 = 0.008, LO = 0.0815;   // 버튼 반크기 · 글자 반폭·반높이·굵기 · 글자 앞면 위치 — 굵기 8 mm: 1.8 m에서 1080p 약 4픽셀 (5.5 mm는 저해상도에서 흐려져 회색으로 보였음)
+  const decals = [[...screen, MAT.BLACK]], paint = [], keys = [];
+  KEYPAD_KEYS.forEach((row, r) => row.forEach((key, c) => {
+    const u = (c - 1) * 0.11, v = 0.08 - r * 0.09;
+    const kb = at(u, v, 0.07, KU, KV, 0.01);
+    decals.push([...kb, MAT.BLACK, 0.004]); keys.push({ key, box: kb });
+    if (key === 'back') {   // ◀━ : 가로 막대 + 왼쪽으로 갈수록 낮아지는 세로 막대 3개 (축 정렬 상자로 그린 화살표)
+      const bar = (du, dv, hu, hv) => paint.push([...at(u + du, v + dv, LO, hu, hv, 0.0015), MAT.CYAN]);
+      bar(W7 * 0.3, 0, W7 * 0.75, T7 / 2);
+      [[-1.05, 0.12], [-0.8, 0.3], [-0.55, 0.5]].forEach(([k, h]) => bar(W7 * k, 0, T7 / 2, H7 * h));
+    } else seg7(at, key, u, v, W7, H7, T7, LO, paint);
+  }));
+  return {
+    props: [[...body, MAT.BLACK, 0]],
+    decals, paint,
+    terminal: { name, short: short ?? name, where, zone, kind: 'keypad', item: null, pos: [x + fx * 0.2, 1.0, zc + fz * 0.2], face: [fx, 0, fz], aimY: y, range: 1.8, opens, boxes: [body, screen], keys, panel,
+      keyHalf: ax ? [0.01, KV, KU] : [KU, KV, 0.01] },   // keyHalf = 버튼 하나의 반크기(월드 축) — 강조 테두리 크기, panel = 화면 글자 자리 (main.js)
   };
 }
 /**
@@ -150,7 +202,7 @@ export function makeRoom({ xh, zh, exit, exitKind = 'laser', exitName, H = 4.6, 
     elevator: ex.elevator ?? null,
     props: [...props, ...all.flatMap(p => p.props ?? [])],
     decals: [...decals, ...all.flatMap(p => p.decals ?? [])],
-    paint,
+    paint: [...paint, ...all.flatMap(p => p.paint ?? [])],   // 조각의 외곽선 없는 그림 (키패드 글자 막대 — 작은 막대마다 외곽선·해킹 모드 테두리가 생기지 않게)
     terminals: all.filter(p => p.terminal).map(p => p.terminal),
     items: all.flatMap(p => p.items ?? []),   // 집을 수 있는 물건 (3스테이지 카드키)
     doors: all.filter(p => p.door).map(p => p.door),
