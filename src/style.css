@@ -566,3 +566,7 @@ body.safe #labConsole { animation: none; }
 #labConsole .cf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px 14px; border-top: 1px solid rgba(255, 255, 255, .12); }
 #labConsole kbd { font-size: .85em; }
 body.labui #tprompt, body.labui #keyHint, body.labui #tabHint, body.labui #goalToast, body.labui #ddir { display: none !important; }
+
+/* '화면을 클릭하면 계속' (11/30): Esc로 일시 정지·실험실 창을 닫았는데 브라우저가 마우스 잠금을 바로 못 할 때 — 세상은 멈춘 채 */
+#clickHint { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; display: none; pointer-events: none; }
+body.clickwait #clickHint { display: block; }

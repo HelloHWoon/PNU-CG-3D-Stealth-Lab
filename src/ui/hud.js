@@ -80,7 +80,7 @@ export class Hud {
         // 이 스테이지에서 해킹 모드를 한 번도 안 켰으면 키 안내 한 줄 (연구원 대사 D5와 같은 조건 — 키는 자막이 아니라 화면 안내로)
         const n = run.detections - (run.detStart ?? 0);
         setHTML(e.over, `<div class="ostat">${L(`이 시험실 발각 <b>${n}</b>회`, `Detections in this test: <b>${n}</b>`)}</div>`
-          + `<div class="late"><button type="button" data-act="restart">${L('재시작', 'Restart')}</button><div class="dim">${kbdRaw('Enter')} ${kbd('jump')} ${kbdRaw('R')}</div></div>`);
+          + `<div class="late"><button type="button" data-act="restart">${L('재시작', 'Restart')}</button> <button type="button" data-act="main" class="sub">${L('메인 메뉴로', 'Main menu')}</button><div class="dim">${kbdRaw('Enter')} ${kbd('jump')} ${kbdRaw('R')}</div></div>`);
         this.actAt = performance.now() + LATE_MS;   // 버튼·키는 1.5초 뒤부터 (11/30 본인 요청 — 발각 순간을 보고 나서)
         e.over.classList.remove('clear');
         setHidden(e.over, false);

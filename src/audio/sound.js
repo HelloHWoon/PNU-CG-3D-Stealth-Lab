@@ -62,7 +62,7 @@ export const SOUNDS = {
   // ---- 3스테이지 (11/29, 본인이 고른 Kenney 파일) ----
   keypadKey: { url: keyUrl, gain: 0.35, bus: 'ui' },                       // 키패드 숫자 하나 누를 때마다 ← select_002 (−16 dB)
   keypadOk:  { url: okUrl,  gain: 0.3,  bus: 'ui' },                       // 비밀번호 맞음 ← question_004 (−10 dB로 커서 0.3배)
-  air:       { url: airUrl, gain: 0.42, bus: 'world', loop: true },        // 에어 샤워 분사 (본인 요청 '피치 올려서': 재생 속도 1.35배 ≈ 5반음) ← thrusterFire_004, 4.4초 고리
+  air:       { url: airUrl, gain: 0.42, bus: 'world', loop: true, pitch: 1.5 },   // 에어 샤워 분사 (본인 요청 '피치 올려서': 재생 속도 1.35배 ≈ 5반음 → 11/30 '조금 더' 1.5배 ≈ 7반음) ← thrusterFire_004, 4.4초 고리
 };
 
 const STEP = {                 // 발소리: 걸은 거리(보폭)마다 한 번 → 해킹 모드에서는 몸이 느려 저절로 띄엄띄엄
@@ -249,15 +249,19 @@ export class Sound {
     this.updateScan(run, playing);
     this.updateRise(run, t);
     this.updateBuild(intro, t);
-    this.updateAir(run, t);
+    this.updateAir(run, t, playing);
   }
   /** 에어 샤워 분사: 소독 연기가 뿜어지는 동안(run.smoke, 분사가 멈추기 전) 반복 — 0.15초에 커지고 분사가 멈추면 0.6초에 걸쳐 작아짐.
-   *  해킹 모드에서는 연기처럼 느려지게 재생 속도 1.35 → 0.8배 (세상 소리 고음 깎기는 world 채널이 함께 함) */
-  updateAir(run, t) {
-    const S = run.smoke, on = !!S && S.emitEnd > 1e8;
-    if (!on) { if (this.airH) { this.fadeOut(this.airH, 0.6); this.airH = null; } return; }
-    if (!this.airH) { this.airH = this.play('air', { rate: 1.35, gain: 0 }); if (!this.airH) return; this.airH.g.gain.setTargetAtTime(SOUNDS.air.gain, t, 0.05); }
-    this.airH.src.playbackRate.setTargetAtTime(1.35 - 0.55 * run.hackMix, t, 0.05);
+   *  해킹 모드에서는 연기처럼 느려지게 재생 속도 × 0.59 (세상 소리 고음 깎기는 world 채널이 함께 함)
+   *  일시 정지·원리 노트를 펼친 동안(playing = false)은 바로 멈추고, 풀리면 다시 (11/30 버그: 일시 정지해도 계속 남 — 반복 소리 중 이것만 멈춤 조건이 없었음.
+   *  연기 시간은 세상 시간이라 멈춘 동안 흐르지 않으므로, 다시 켜면 같은 분사가 이어지는 것과 같음 — 잡음 고리라 처음부터 다시 틀어도 구분 안 됨)
+   *  분사 중 = 연기 시각 < 분사 끝 (3스테이지 에어 샤워·실험실 연기 시연 공통 — 전에는 3스테이지만 소리가 났음) */
+  updateAir(run, t, playing = true) {
+    const S = run.smoke, on = playing && !!S && S.t < S.emitEnd;
+    if (!on) { if (this.airH) { this.fadeOut(this.airH, playing ? 0.6 : 0.06); this.airH = null; } return; }
+    const R = SOUNDS.air.pitch;
+    if (!this.airH) { this.airH = this.play('air', { rate: R, gain: 0 }); if (!this.airH) return; this.airH.g.gain.setTargetAtTime(SOUNDS.air.gain, t, 0.05); }
+    this.airH.src.playbackRate.setTargetAtTime(R * (1 - 0.41 * run.hackMix), t, 0.05);
   }
   /** 듣는 사람 = 1인칭 카메라 (위치 소리용) */
   updateListener(cam) {

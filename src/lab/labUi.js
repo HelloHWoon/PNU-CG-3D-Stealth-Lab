@@ -99,12 +99,13 @@ export class LabUI {
     if (kind === 'book') { this.renderBook(); this.book.hidden = false; }
     else { this.renderDesk(); this.desk.hidden = false; }
   }
-  close() {
+  /** how = 'esc'이면 Esc로 닫음 → main.js가 마우스를 다시 잠그지 않고 '클릭하면 계속'으로 기다림 (12/1 버그 수정, 설계 기록 200번) */
+  close(how = '') {
     if (!this.kind) return;
     if (this.ctx.run.viewing?.lab) this.ctx.run.exitView();
     this.kind = null; this.ctx.run.labBusy = false;
     this.book.hidden = true; this.desk.hidden = true; document.body.classList.remove('labui');
-    this.ctx.onClose();
+    this.ctx.onClose(how);
   }
   /** 실험실을 나감(다른 방·메인 화면): 화면 닫고, 원리 표시 끄고, 바꾼 값 모두 되돌림 */
   leave() { this.close(); this.ctx.principles.setTopic(null); this.ctx.params.restore(); this.prev = null; }

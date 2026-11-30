@@ -125,7 +125,10 @@ const bench = new Bench();
 const labParams = makeParams({ pipe, run, devices: () => devices });
 const principles = new Principles(pipe, renderer);
 const labUi = new LabUI({ run, params: labParams, principles, bench, settingLabel: () => settingLabel(), fps: () => fps, gpu: () => (pipe.timer.ext ? pipe.timer.perFrame(fps) : null),
-  getView: () => devices.cams.find(c => c.def.kind === 'view'), onClose: () => { if (screen === 'game' && run.started) player.lock(); } });
+  getView: () => devices.cams.find(c => c.def.kind === 'view'),
+  // 닫은 뒤 마우스 다시 잠금. Esc로 닫았으면 잠그지 않음 (11/30 본인 보고: Esc → 창이 닫히고 곧바로 일시 정지 창이 뜸 — 원인: 닫으며 다시 잠근 직후
+  //  브라우저의 Esc 기본 동작(잠금 풀기)이 이어서 실행돼 '잠금 풀림 = 일시 정지'가 됨). 대신 세상을 멈추고 '화면을 클릭하면 계속' → 클릭하면 잠기며 이어 감
+  onClose: (how) => { if (screen !== 'game' || !run.started || !['fp', 'hack'].includes(run.mode)) return; if (how === 'esc') paused = true; else player.lock(); } });
 // 성능 표시(F3) 중에만 쓰는 비교 키: 값을 바꿔 가며 GPU 시간을 재기 위함
 const CYCLE = { scale: [1, 0.85, 0.7], msaa: [4, 2, 0], volScale: [0.5, 0.25], volSteps: [12, 8, 16] };
 const next = (arr, v) => arr[(arr.indexOf(v) + 1) % arr.length];
@@ -135,8 +138,15 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 addEventListener('keydown', (e) => {
   if (['Tab', 'F3', 'Space'].includes(e.code) || isKey(e.code, 'hack') || isKey(e.code, 'jump')) e.preventDefault();
   if (menu.capturing) return;   // 옵션의 조작 설정에서 새 키를 받는 중
-  if (labUi.isOpen) { if (e.code === 'Escape' || isKey(e.code, 'interact') || isKey(e.code, 'hack')) labUi.close(); return; }   // 실험실 화면(원리 노트·조정 콘솔)이 열린 동안
-  if (e.repeat || screen !== 'game' || !run.started || menu.visible) return;   // 메뉴·로딩 중에는 게임 키 무시
+  if (labUi.isOpen) { if (e.code === 'Escape' || isKey(e.code, 'interact') || isKey(e.code, 'hack')) labUi.close(e.code === 'Escape' ? 'esc' : ''); return; }   // 실험실 화면(원리 노트·조정 콘솔)이 열린 동안
+  // Esc (11/30 본인 요청): 옵션(일시 정지에서 연 것) → 일시 정지 창으로 / 일시 정지 창 → 닫고 이어 가기 / '클릭하면 계속' 대기 중 → 일시 정지 창
+  //  일시 정지 창을 닫을 때 마우스를 바로 다시 잠가 보고, 브라우저가 막으면(Esc 직후에는 잠시 막힘) 세상을 멈춘 채 '화면을 클릭하면 계속'
+  if (e.code === 'Escape' && !e.repeat && screen === 'game' && run.started) {
+    if (!menu.opts.hidden && menu.from === 'pause') { menu.showMain(); return; }
+    if (paused && !menu.pause.hidden) { menu.close(); player.lock(); return; }
+    if (paused && !menu.visible) { openPause(); return; }
+  }
+  if (e.repeat || screen !== 'game' || !run.started || menu.visible || paused) return;   // 메뉴·로딩·일시 정지 중에는 게임 키 무시
   if (run.tut && isKey(e.code, 'jump')) { director.skipTut(run); return; }   // 건너뛰기 = 점프 키   // 빈 공간 튜토리얼 건너뛰기 (시작 0.5초 뒤부터)
   // 연출 중에는 모든 게임 키 무시 — 건너뛰기 없음 (11/28 본인 요청: 이동·앉기·점프 등 아무 키나 누르면 연출이 건너뛰어지던 것)
   //  (전에는 생성·재시작 연출, 발각 연출이 0.5초 뒤부터, 엘리베이터 연출은 바로 아무 키로 건너뛰기였음: intro.skip / run.skipDeath / run.skipElevator는 남겨 둠)
@@ -187,6 +197,7 @@ document.getElementById('report').addEventListener('click', (e) => {
 document.getElementById('over').addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (act === 'restart') restart();
+  if (act === 'main' && run.mode === 'over') goMain();   // 게임 오버 → 메인 메뉴 (11/30 본인 요청)
   if (act === 'next' && run.mode === 'clear') afterClear();
   if (act === 'retry' && run.mode === 'clear') retryClear();
 });
@@ -258,7 +269,7 @@ const menu = new Menu({
   // 재시작: 같은 시험실을 처음부터 → 마우스를 다시 잠그면 일시 정지가 풀림
   onRestart: () => { beginRestartIntro(false, () => run.restartStage(true)); director.onRestart(run, !run.lab && CAMPAIGN.includes(stageDef)); menu.note(L('재시작 — 마우스를 잠그는 중…', 'Restarting — locking the mouse…')); player.lock(); },
   // 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출
-  onMain: async () => { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab && menu.labs.length > 1) menu.showLab(); },
+  onMain: () => goMain(),
   onSettings: (s) => { saveSettings(s); applySettings(s, { pipe, player, run, sound }); },
 });
 document.addEventListener('pointerlockchange', () => {
@@ -334,6 +345,8 @@ function warmShaders() {
   pipe.render(fpCam, { cctv: false, hatchOwn: -2, alarm: 0, timeScale: 1, hack: 0, burst: 0, wave: 0, origin: player.pos, glitch: 0.5, build: { r: 3, o: player.pos, dir: buildDir, dev: 0.5 } });   // 생성 연출 일반 화면 지직거림 판 + 입자·격자
 }
 /** 메인 메뉴: 메뉴 방 연출 + 왼쪽 빨간 글자 메뉴. 메뉴 방 장치는 '분석됨'으로 둬 해킹 화면에 감시 범위·순찰 경로가 보이게 */
+/** 메인 화면으로: 진행 저장(이어하기용) → 로딩 → 메뉴 방 연출 (일시 정지 창·게임 오버 화면) */
+async function goMain() { if (screen !== 'game') return; save(); paused = false; menu.close(); const lab = run.lab; await enterMainMenu(); if (lab && menu.labs.length > 1) menu.showLab(); }
 /** 일시 정지 창 (세상 멈춤). 제목 옆에 시험실 이름 · 발각 횟수 */
 function openPause(note = '') {
   paused = true;
@@ -382,6 +395,7 @@ function frame(now) {
   if (screen === 'game' && frozen) radio.pause(); else radio.resume();
   if (screen === 'game') director.update(dt, run, { playing: !frozen, cam: fpCam, campaign: !run.lab && CAMPAIGN.includes(stageDef), last: !nextStage(stageDef), intro: intro.active });
   document.body.classList.toggle('intro', intro.active && screen === 'game');
+  document.body.classList.toggle('clickwait', screen === 'game' && paused && !menu.visible && run.started);   // 멈춘 채 메뉴 없음 = '화면을 클릭하면 계속'
   if (screen === 'game') {
     bench.frame(now, settingLabel(), pipe.timer.perFrame(fps));
     hud.update(dt, run, lastLights, perfOn ? perfText() : null, fpCam);

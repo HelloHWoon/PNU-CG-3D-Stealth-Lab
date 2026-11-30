@@ -191,7 +191,8 @@ export class Director {
     // 엘리베이터 출발(통과 확정): 캠페인만. 고른 줄은 run.clearLine (결과 보고서의 '연구원 소견') XC3 아슬아슬 → XC1 많이 죽고 통과 → XC2 해킹 없이 → C1 발각 0 → C2. 마지막 스테이지는 E1 + (XC 또는 E2)
     if (run.elev && !this.prevElev && ctx.campaign) {
       const xc = run.clearExpo >= 0.7 ? 'XC3' : n >= 5 ? 'XC1' : (id !== 'STAGE 1' && run.hacksUsed === 0) ? 'XC2' : null;
-      if (ctx.last) { this.radio.say('E1', { front: true, wait: 0.6 }); this.radio.say(xc ?? 'E2'); run.clearLine = xc ?? 'E1'; }
+      // 결과 보고서 '연구원 소견'은 모든 스테이지가 같은 규칙(XC → C1/C2) — 11/30 본인: 3스테이지만 'E1 전 단계 통과'로 고정돼 있었음. 대사(음성)는 E1 + (XC 또는 E2) 그대로
+      if (ctx.last) { this.radio.say('E1', { front: true, wait: 0.6 }); this.radio.say(xc ?? 'E2'); run.clearLine = xc ?? (n === 0 ? 'C1' : 'C2'); }
       else { run.clearLine = xc ?? (n === 0 ? 'C1' : 'C2'); this.radio.say(run.clearLine, { front: true, wait: 0.6 }); }
     }
     this.prevMode = run.mode; this.prevElev = run.elev;
