@@ -129,6 +129,3 @@ export const LINES = {
   XC3: { who: 'B', ko: '들키기 직전이었어! 운 좋네.', en: 'You were almost caught! Lucky.' },
 };
 
-
-/** 음성 파일 이름 (ID 소문자) */
-export const voiceFile = (id) => `${id.toLowerCase()}.ogg`;

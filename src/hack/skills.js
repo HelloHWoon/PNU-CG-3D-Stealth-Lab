@@ -1,4 +1,6 @@
 // [MINE] 스킬 트리 (데이터와 계산만 — 화면은 나중, 요구사항 5-9).
+// ※ 확장용 뼈대 (11/30 본인 결정 '추후 개발 여지로 남김'): 지금 게임에는 노드를 여는(unlock) 화면·조건이 없어서 해킹 수치는 항상 기본값 그대로 통과한다.
+//   새 기능을 붙일 때: 스테이지 통과 보상 등에서 HackSystem.skills.unlock(id)를 부르면 resolve·sysStat이 그대로 반영됨 (hack/system.js).
 // 노드: requires(먼저 열어야 할 노드), mods(어느 해킹의 어느 수치를 얼마나), unlock(새 해킹 열기), sys(처리 용량 등 시스템 수치)
 export const SKILLS = [
   { id: 'shutdown-1', name: '종료 시간 +2초', requires: [], mods: [{ hack: 'shutdown', stat: 'duration', add: 2 }] },
