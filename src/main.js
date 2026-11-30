@@ -132,6 +132,9 @@ const menuCam = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
 const cine = new MenuCinematic(menuCam);
 let screen = 'loading';
 const intro = new StageIntro();   // 시험실 생성 연출 (시작 2초 / 재시작 0.9초)
+// 개발 도구 (11/30 본인 '배포판 정리'): 주소에 ?dev가 있을 때만 — F3 성능 표시·비교 키, 실험실 목록에 캠페인 스테이지.
+// 제출물은 소스라 채점도 npm run dev로 띄우므로 개발 서버 여부(import.meta.env.DEV)가 아니라 주소로 나눔. 기본 주소 = 일반 플레이(배포판)
+const DEV = new URLSearchParams(location.search).has('dev');
 let perfOn = false;
 const bench = new Bench();
 // 실험실 (11/30): 원리 노트(교탁) · 조정 콘솔(조작 기계) — 다가가서 E. 수치 목록·원리 표시·두 화면 (lab/)
@@ -149,7 +152,7 @@ const settingLabel = () => { const o = pipe.opts; return `3D ${Math.round(o.scal
 
 // ---------------- 입력 ----------------
 addEventListener('keydown', (e) => {
-  if (['Tab', 'F3', 'Space'].includes(e.code) || isKey(e.code, 'hack') || isKey(e.code, 'jump')) e.preventDefault();
+  if (['Tab', 'Space'].includes(e.code) || (DEV && e.code === 'F3') || isKey(e.code, 'hack') || isKey(e.code, 'jump')) e.preventDefault();
   if (menu.capturing) return;   // 옵션의 조작 설정에서 새 키를 받는 중
   if (labUi.isOpen) { if (e.code === 'Escape' || isKey(e.code, 'interact') || isKey(e.code, 'hack')) labUi.close(e.code === 'Escape' ? 'esc' : ''); return; }   // 실험실 화면(원리 노트·조정 콘솔)이 열린 동안
   // Esc (11/30 본인 요청): 옵션(일시 정지에서 연 것) → 일시 정지 창으로 / 일시 정지 창 → 닫고 이어 가기 / '클릭하면 계속' 대기 중 → 일시 정지 창
@@ -183,7 +186,7 @@ addEventListener('keydown', (e) => {
   if (isKey(e.code, 'hack')) run.toggleHack();
   if (/^Digit[1-4]$/.test(e.code)) run.applyHackIndex(+e.code.slice(5) - 1);
   if (e.code === 'KeyR' && run.lab) run.reset(true);   // 실험실에서만: 연출 없이 바로 처음부터 (캠페인에서는 일시 정지 → 재시작)
-  if (e.code === 'F3') perfOn = !perfOn;
+  if (DEV && e.code === 'F3') perfOn = !perfOn;
   if (!perfOn) return;
   const o = pipe.opts;
   if (e.code === 'KeyO') o.ao = !o.ao;
@@ -270,8 +273,8 @@ function continueGame() {
   const p = loadProgress(), def = findStage(p?.stage);
   playStage(def && !isLab(def) ? def : CAMPAIGN[0], { saved: p, session: [] });
 }
-// 개발 모드(npm run dev)에서만: 실험실 창에 캠페인 스테이지도 넣어 바로 고를 수 있게 (11/29 본인 요청 — 배포용 빌드(npm run build)에서는 import.meta.env.DEV = false라 빠짐)
-const DEV_STAGES = import.meta.env.DEV ? CAMPAIGN : [];
+// 개발 도구(?dev)에서만: 실험실 창에 캠페인 스테이지도 넣어 바로 고를 수 있게 (11/29 본인 요청, 11/30 조건을 주소 ?dev로)
+const DEV_STAGES = DEV ? CAMPAIGN : [];
 const menu = new Menu({
   settings, labs: [...LAB, ...DEV_STAGES],
   onNew: () => playStage(CAMPAIGN[0], { tutorial: true, session: [] }),

@@ -33,14 +33,14 @@ export class Menu {
       const a = act(e);
       if (a === 'new') this.onNew();
       if (a === 'continue') this.onContinue();
-      // 실험실: 방이 하나면(배포 판 = TEST 01만) 바로 그 방으로, 개발 모드처럼 여럿이면 목록 (11/30 본인)
+      // 실험실: 방이 하나면(배포 판 = TEST 01만) 바로 그 방으로, 개발 도구(주소 ?dev)처럼 여럿이면 목록 (11/30 본인)
       if (a === 'lab') { if (this.labs.length === 1) this.onLab(this.labs[0]); else this.showLab(); }
       if (a === 'options') this.showOptions('menu');
     });
     // 실험실 방 목록: 데이터에서 만듦 (방을 늘리면 여기는 고칠 필요 없음)
     const esc = (t) => String(t ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     this.renderLabs = () => { $('labList').innerHTML = labs.map((d, i) => `<button type="button" data-lab="${i}"><b>${esc(d.id)} · ${esc(tr(d.title))}${/^STAGE/.test(d.id) ? L(' [개발]', ' [dev]') : ''}</b><span>${esc(tr(d.goal ?? ''))}</span></button>`).join(''); };
-    this.renderLabs();   // [개발] = 개발 모드에서만 보이는 캠페인 스테이지
+    this.renderLabs();   // [개발] = 개발 도구(주소 ?dev)에서만 보이는 캠페인 스테이지
     this.lab.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'back') this.showMain();
