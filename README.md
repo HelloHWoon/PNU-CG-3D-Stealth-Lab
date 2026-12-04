@@ -5,16 +5,16 @@
 
 - 트랙: **three.js (WebGL2)**. 조명·그림자·AO·부피광·후처리는 `ShaderMaterial`(GLSL3)로 직접 작성. three.js는 메시·행렬·렌더 타깃 관리에만 사용.
 - 작성자: 202455503 김해운
-- Starter Pack: 사용하지 않음(수업에서 선택 사항으로 안내됨). 첫 커밋(2e4b74d)은 Vite 빈 템플릿 + three.js 0.187.0이고, 이후 모든 변경이 git 기록에 남아 있음.
-- **바로 플레이**: https://hellohwoon.github.io/PNU-CG-3D-Stealth-Lab/ (설치 없이, Chrome·Edge 등 WebGL2 지원 브라우저)
+- Stater Pack 사용 여부 : 미사용
 
 ## 실행
+
+**바로 플레이**: https://hellohwoon.github.io/PNU-CG-3D-Stealth-Lab/ (Chrome·Edge, WebGL2)
 ```
 npm install
 npm run dev        # http://localhost:5173/        ← 일반 플레이
                    # http://localhost:5173/?dev    ← 개발 도구 (아래)
 ```
-배포: `main`에 push하면 GitHub Actions(`.github/workflows/deploy.yml`)가 `npm ci` → `npm run build` 후 GitHub Pages로 올림. 하위 경로(`/PNU-CG-3D-Stealth-Lab/`)에서 열리도록 `vite.config.js`에서 `base: './'`(상대 경로 빌드).
 빌드: `npm run build` → `dist/`, 확인은 `npx vite preview` (빌드에서도 주소에 `?dev`를 붙이면 개발 도구).
 
 **개발 도구 (`?dev`)**: F3 성능 표시·비교 키(아래 표), 실험실 방 목록에 캠페인 스테이지 `[개발]`(바로 골라 시작). 주소에 `?dev`가 없으면 둘 다 꺼짐 — 플레이·측정에 필요한 것은 실험실 조정 콘솔(30초 측정 포함)에 있음.
