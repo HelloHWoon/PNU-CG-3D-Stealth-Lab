@@ -5,7 +5,7 @@
 
 - 트랙: **three.js (WebGL2)**. 조명·그림자·AO·부피광·후처리는 `ShaderMaterial`(GLSL3)로 직접 작성. three.js는 메시·행렬·렌더 타깃 관리에만 사용.
 - 작성자: 202455503 김해운
-- Stater Pack 사용 여부 : 미사용
+- Starter Pack 사용 여부 : 미사용
 
 ## 실행
 
